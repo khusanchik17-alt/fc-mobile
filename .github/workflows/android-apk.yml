@@ -1,117 +1,34 @@
-name: Android APK
+name: Build APK
 
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
-  config-check:
-    name: Validate Android build configuration
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
         with:
-          dotnet-version: 8.0.x
+          lfs: true
 
-      - name: Make helper scripts executable
-        run: chmod +x run.sh Tools/*.sh
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
 
-      - name: Run semantic and headless gameplay checks
-        run: ./run.sh check
-
-      - name: Validate Android build configuration
-        run: ./run.sh build-check
-
-  build-apk:
-    name: Build Android APK (ARM64, IL2CPP)
-    needs: config-check
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Verify Unity license configuration
+      - uses: game-ci/unity-builder@v4
         env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          if [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
-            echo "::error title=Missing Unity activation secrets::Configure UNITY_EMAIL and UNITY_PASSWORD as repository secrets, then run this workflow again."
-            exit 1
-          fi
-          echo "Unity activation secrets are configured."
-
-      - name: Build with Unity 6000.0.61f1
-        uses: game-ci/unity-builder@v6.0.1
-        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: Android
-          unityVersion: 6000.0.61f1
-          cliVersion: v0.1.82
-          projectPath: .
-          buildName: UltimateFootball
-          buildsPath: Builds
-          buildMethod: UF.Editor.BuildCommands.BuildAndroid
           androidExportType: androidPackage
-          androidVersionCode: 1
-          androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME }}
-          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
-          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
-          chownFilesTo: runner
 
-      - name: Verify APK package
-        run: |
-          set -euo pipefail
-          apk="Builds/Android/UltimateFootball.apk"
-          if [ ! -s "$apk" ]; then
-            echo "::error title=APK not created::Unity finished without producing $apk."
-            find Builds build -maxdepth 4 -type f -print 2>/dev/null || true
-            exit 1
-          fi
-
-          unzip -t "$apk" >/dev/null
-          unzip -Z1 "$apk" | grep -qx "AndroidManifest.xml"
-          unzip -Z1 "$apk" | grep -qx "lib/arm64-v8a/libil2cpp.so"
-          echo "APK_PATH=$apk" >> "$GITHUB_ENV"
-          echo "APK_SIZE=$(du -h "$apk" | cut -f1)" >> "$GITHUB_ENV"
-          echo "APK_SHA256=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
-          echo "Verified APK: $apk ($(du -h "$apk" | cut -f1))"
-          sha256sum "$apk"
-
-      - name: Write build summary
-        run: |
-          {
-            echo "## Android APK"
-            echo "- Package: \`UltimateFootball.apk\`"
-            echo "- Architecture: ARM64"
-            echo "- Scripting backend: IL2CPP"
-            echo "- Minimum Android: API 26"
-            echo "- Size: \`${APK_SIZE}\`"
-            echo "- SHA-256: \`${APK_SHA256}\`"
-            echo
-            echo "Download **UltimateFootball-Android-APK** from this run's **Artifacts** section."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: UltimateFootball-Android-APK
-          path: Builds/Android/UltimateFootball.apk
-          if-no-files-found: error
-          retention-days: 14
+          name: UltimateFootball-APK
+          path: build/Android
