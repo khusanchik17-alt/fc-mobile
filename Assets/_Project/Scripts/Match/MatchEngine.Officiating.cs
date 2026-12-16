@@ -303,7 +303,10 @@ namespace UF.Match
 
             if (IsUserTeam(attackingTeam))
             {
-                reach *= 1f + (float)Config.Settings.difficulty * 0.035f;
+                float difficulty = IsOneVsOne
+                    ? (float)Config.Settings.oneVsOneDifficulty * 2f
+                    : (float)Config.Settings.difficulty;
+                reach *= 1f + difficulty * 0.035f;
             }
 
             bool reachable = onTarget && lateral < reach && predicted.y < 2.3f && UnityEngine.Random.value < 0.86f;
@@ -376,7 +379,7 @@ namespace UF.Match
                     Mathf.Max(2.5f, Mathf.Abs(velocity.y) * 0.2f + 3.5f),
                     velocity.z * 0.22f + UnityEngine.Random.Range(-5f, 5f));
 
-                Ball.ReleasePossession(deflected, Vector3.zero);
+                Ball.ReleasePossession(deflected, Vector3.zero, goalkeeper.Rig != null ? goalkeeper.Rig.BodyCollider : null);
                 lastTouchPlayer = goalkeeper;
                 lastTouchTeam = goalkeeper.TeamIndex;
                 RaiseNotice("What a save!");

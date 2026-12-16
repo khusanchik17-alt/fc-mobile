@@ -15,14 +15,19 @@ namespace UF.Simulation
         private const float MagnusCoefficient = 0.0055f;
         private const float RollingFriction = 3.4f;
         private const float SpinDecay = 0.55f;
+        private const float ReleaseIgnoreDuration = 0.35f;
 
         public Rigidbody Body { get; private set; }
         public SphereCollider Sphere { get; private set; }
 
         /// <summary>Ball spin in radians per second, used for curl and dip.</summary>
         public Vector3 Spin { get; set; }
+        public Collider IgnoredCollider => ignoredCollider;
 
         public bool IsHeld { get; private set; }
+
+        private Collider ignoredCollider;
+        private float ignoreTimer;
 
         public Vector3 Position => transform.position;
         public Vector3 Velocity => Body != null ? Body.linearVelocity : Vector3.zero;
@@ -31,6 +36,7 @@ namespace UF.Simulation
 
         public event Action<Vector3> Launched;
         public event Action<float> Bounced;
+        public event Action<Collision> Deflected;
         public event Action<Vector3> Kicked;
 
         public void Configure()
@@ -66,12 +72,13 @@ namespace UF.Simulation
 
         public void FixedUpdate()
         {
+            float deltaTime = Time.fixedDeltaTime;
+            TickIgnoredCollider(deltaTime);
+
             if (IsHeld || Body == null || Body.IsSleeping())
             {
                 return;
             }
-
-            float deltaTime = Time.fixedDeltaTime;
             Vector3 velocity = Body.linearVelocity;
             float speed = velocity.magnitude;
 
@@ -113,6 +120,7 @@ namespace UF.Simulation
             if (impact > 1.2f)
             {
                 Bounced?.Invoke(impact);
+                Deflected?.Invoke(collision);
             }
         }
 
@@ -120,7 +128,11 @@ namespace UF.Simulation
         {
             ReleasePossessionInternal(Vector3.zero);
             Body.isKinematic = true;
-            transform.position = position;
+
+            Vector3 grounded = position;
+            grounded.y = Mathf.Max(grounded.y, GameConstants.BallRadius);
+            transform.position = grounded;
+
             Body.linearVelocity = Vector3.zero;
             Body.angularVelocity = Vector3.zero;
             Spin = Vector3.zero;
@@ -130,6 +142,7 @@ namespace UF.Simulation
 
         public void TakePossession()
         {
+            ClearIgnoredCollider();
             IsHeld = true;
             Body.isKinematic = true;
             Body.linearVelocity = Vector3.zero;
@@ -142,6 +155,21 @@ namespace UF.Simulation
         }
 
         /// <summary>Moves a possessed ball to the dribble point with light smoothing.</summary>
+        public void ApplyNetworkState(Vector3 position, Vector3 velocity, Vector3 spin, bool held)
+        {
+            transform.position = position;
+            if (held)
+            {
+                TakePossession();
+                return;
+            }
+
+            ReleasePossessionInternal(velocity);
+            transform.position = position;
+            Spin = spin;
+            Body.angularVelocity = spin;
+        }
+
         public void UpdateHeldPosition(Vector3 target, float deltaTime)
         {
             if (!IsHeld)
@@ -155,16 +183,18 @@ namespace UF.Simulation
             transform.position = next;
         }
 
-        public void ReleasePossession(Vector3 velocity, Vector3 spin)
+        public void ReleasePossession(Vector3 velocity, Vector3 spin, Collider ignored = null)
         {
             ReleasePossessionInternal(velocity);
             Spin = spin;
             Body.angularVelocity = spin;
+            SetIgnoredCollider(ignored);
             Launched?.Invoke(velocity);
         }
 
         private void ReleasePossessionInternal(Vector3 velocity)
         {
+            ClearIgnoredCollider();
             IsHeld = false;
             Body.isKinematic = false;
             if (Sphere != null)
@@ -175,6 +205,46 @@ namespace UF.Simulation
             Body.linearVelocity = velocity;
             Body.angularVelocity = Vector3.zero;
             Body.WakeUp();
+        }
+
+        private void SetIgnoredCollider(Collider collider)
+        {
+            if (ignoredCollider != null && ignoredCollider != collider && Sphere != null)
+            {
+                Physics.IgnoreCollision(Sphere, ignoredCollider, false);
+            }
+
+            ignoredCollider = collider;
+            ignoreTimer = collider != null ? ReleaseIgnoreDuration : 0f;
+            if (collider != null && Sphere != null)
+            {
+                Physics.IgnoreCollision(Sphere, collider, true);
+            }
+        }
+
+        private void TickIgnoredCollider(float deltaTime)
+        {
+            if (ignoreTimer <= 0f)
+            {
+                return;
+            }
+
+            ignoreTimer -= deltaTime;
+            if (ignoreTimer <= 0f)
+            {
+                ClearIgnoredCollider();
+            }
+        }
+
+        private void ClearIgnoredCollider()
+        {
+            if (ignoredCollider != null && Sphere != null)
+            {
+                Physics.IgnoreCollision(Sphere, ignoredCollider, false);
+            }
+
+            ignoredCollider = null;
+            ignoreTimer = 0f;
         }
 
         public void Kick(Vector3 velocity, Vector3 spin, float kickPower)

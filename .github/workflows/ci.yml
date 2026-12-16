@@ -7,7 +7,7 @@ on:
 
 jobs:
   gameplay-check:
-    name: Semantic + headless gameplay check
+    name: Semantic + gameplay + headless EditMode checks
     runs-on: ubuntu-latest
 
     steps:
@@ -24,3 +24,6 @@ jobs:
 
       - name: Run project checks
         run: ./run.sh check
+
+      - name: Validate Android build configuration
+        run: ./run.sh build-check

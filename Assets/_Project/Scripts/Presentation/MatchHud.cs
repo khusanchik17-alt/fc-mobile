@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UF.Core;
@@ -10,19 +11,23 @@ using UnityEngine.UI;
 namespace UF.Presentation
 {
     /// <summary>
-    /// Runtime interface: scoreboard, clock, radar, notices, goal banner, pause/full-time panels
-    /// and the pre-match team selection screen. Everything is built with uGUI at runtime so the
-    /// scene stays a single bootstrap object.
+    /// Runtime match interface: scoreboard, clock, radar, stamina and possession indicators,
+    /// touch controls, notices, goal banner, pause/full-time panels and the keyboard help panel.
+    /// Everything is built with uGUI at runtime so the scene stays a single bootstrap object.
     /// </summary>
     public sealed class MatchHud : MonoBehaviour
     {
         private const float RadarWidth = 230f;
         private const float RadarHeight = 152f;
+        private const float StaminaBarWidth = 278f;
+        private const float PossessionBarWidth = 278f;
 
         private Font font;
         private RectTransform matchRoot;
         private MatchEngine engine;
+        private MatchInput input;
 
+        private RectTransform scoreboardRoot;
         private Text homeText;
         private Text awayText;
         private Text scoreText;
@@ -36,6 +41,25 @@ namespace UF.Presentation
         private Image ballDot;
         private readonly List<Image> radarDots = new List<Image>(22);
 
+        private RectTransform playerStatusRoot;
+        private Text playerStatusName;
+        private Text playerStatusDetail;
+        private Image staminaFill;
+        private Text staminaText;
+        private float displayedStamina = 1f;
+
+        private RectTransform matchIndicatorRoot;
+        private Text possessionText;
+        private Image possessionFill;
+        private Image possessionAwayFill;
+        private Text attackText;
+        private float displayedPossessionHome = 0.5f;
+
+        private RectTransform touchControlsRoot;
+        private VirtualJoystick joystick;
+        private readonly Dictionary<string, Button> controlButtons = new Dictionary<string, Button>();
+        private readonly List<string> controlButtonIds = new List<string>();
+
         private GameObject noticeObject;
         private CanvasGroup noticeGroup;
         private Text noticeText;
@@ -47,23 +71,65 @@ namespace UF.Presentation
         private Coroutine goalRoutine;
 
         private GameObject fullTimeObject;
+        private Text fullTimeTitle;
         private Text fullTimeScore;
+        private Text fullTimeStats;
         private Text fullTimeHint;
         private GameObject pauseObject;
+        private Button pauseButton;
+        private Button resumeButton;
+        private Button pauseMenuButton;
+        private Button rematchButton;
+        private Button fullTimeMenuButton;
+        private bool rematchAvailable;
+        private Rect appliedSafeArea;
+        private int appliedScreenWidth;
+        private int appliedScreenHeight;
+        private bool safeAreaApplied;
 
-        private GameObject teamSelectObject;
-        private Text teamSelectUserValue;
-        private Text teamSelectUserDetail;
-        private Text teamSelectOpponentValue;
-        private Text teamSelectOpponentDetail;
-        private Text teamSelectOpponentLabel;
-        private Text teamSelectDifficulty;
-        private Text teamSelectSubtitle;
-        private Text teamSelectHint;
+        public RectTransform MatchRoot => matchRoot;
+        public RectTransform ScoreboardRoot => scoreboardRoot;
+        public Text HomeText => homeText;
+        public Text AwayText => awayText;
+        public Text ScoreText => scoreText;
+        public Text ClockText => clockText;
+        public Text PhaseText => phaseText;
+        public Text StaminaText => staminaText;
+        public Image StaminaFill => staminaFill;
+        public RectTransform PlayerStatusRoot => playerStatusRoot;
+        public RectTransform MatchIndicatorRoot => matchIndicatorRoot;
+        public Text PossessionText => possessionText;
+        public Image PossessionFill => possessionFill;
+        public Image PossessionAwayFill => possessionAwayFill;
+        public Text AttackText => attackText;
+        public VirtualJoystick Joystick => joystick;
+        public RectTransform TouchControlsRoot => touchControlsRoot;
+        public IReadOnlyList<string> ControlButtonIds => controlButtonIds;
+        public bool IsInputBound => input != null;
+        public float DisplayedStamina => displayedStamina;
+        public float DisplayedPossessionHome => displayedPossessionHome;
+        public Button PauseButton => pauseButton;
+        public Button ResumeButton => resumeButton;
+        public Button PauseMenuButton => pauseMenuButton;
+        public Button RematchButton => rematchButton;
+        public Button FullTimeMenuButton => fullTimeMenuButton;
+        public Text FullTimeTitle => fullTimeTitle;
+        public Text FullTimeScore => fullTimeScore;
+        public Text FullTimeStats => fullTimeStats;
 
-        public void Bind(MatchEngine match)
+        public event Action PauseRequested;
+        public event Action ResumeRequested;
+        public event Action RematchRequested;
+        public event Action MenuRequested;
+
+        public void Bind(MatchEngine match, MatchInput matchInput = null)
         {
+            EnsureCanvas();
+            Unsubscribe();
+
             engine = match;
+            input = matchInput;
+
             if (matchRoot == null)
             {
                 matchRoot = CreateRect("MatchHudRoot", transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
@@ -73,18 +139,41 @@ namespace UF.Presentation
                 matchRoot.offsetMax = Vector2.zero;
             }
 
+            ApplySafeArea(Screen.safeArea, Screen.width, Screen.height);
+
             for (int i = matchRoot.childCount - 1; i >= 0; i--)
             {
                 Destroy(matchRoot.GetChild(i).gameObject);
             }
 
             radarDots.Clear();
+            controlButtons.Clear();
+            controlButtonIds.Clear();
+            rematchAvailable = false;
+
             BuildScoreboard();
             BuildRadar();
             BuildStats();
+            BuildPlayerStatus();
+            BuildMatchIndicator();
+            BuildTouchControls();
             BuildControls();
             BuildNotices();
             BuildPanels();
+            BuildPauseButton();
+
+            if (engine.IsOneVsOne)
+            {
+                Button substitute = GetControlButton("SUB");
+                if (substitute != null)
+                {
+                    substitute.gameObject.SetActive(false);
+                    controlButtons.Remove("SUB");
+                    controlButtonIds.Remove("SUB");
+                }
+            }
+
+            WireControlButtons();
 
             engine.ScoreChanged += OnScoreChanged;
             engine.NoticeRaised += ShowNotice;
@@ -97,26 +186,75 @@ namespace UF.Presentation
             noticeObject.SetActive(false);
             statsTimer = 0f;
             OnScoreChanged(engine.Score[0], engine.Score[1]);
+            UpdatePlayerStatus();
+            UpdateMatchIndicator();
+            UpdateSprintButton();
+
+            if (clockText != null && engine.Clock != null)
+            {
+                clockText.text = engine.Clock.DisplayTime;
+            }
+
+            if (phaseText != null)
+            {
+                phaseText.text = PhaseLabel(engine.Phase);
+            }
+
+            rematchButton.gameObject.SetActive(rematchAvailable);
         }
 
         private void Awake()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font == null)
+            EnsureCanvas();
+        }
+
+        private void EnsureCanvas()
+        {
+            if (gameObject.GetComponent<Canvas>() == null)
             {
-                font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                Canvas canvas = gameObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             }
 
-            Canvas canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            if (gameObject.GetComponent<CanvasScaler>() == null)
+            {
+                CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+            }
 
-            CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            if (gameObject.GetComponent<GraphicRaycaster>() == null)
+            {
+                gameObject.AddComponent<GraphicRaycaster>();
+            }
 
-            gameObject.AddComponent<GraphicRaycaster>();
-            BuildTeamSelect();
+            if (font == null)
+            {
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (font == null)
+                {
+                    font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Unsubscribe();
+        }
+
+        private void Unsubscribe()
+        {
+            if (engine == null)
+            {
+                return;
+            }
+
+            engine.ScoreChanged -= OnScoreChanged;
+            engine.NoticeRaised -= ShowNotice;
+            engine.GoalScored -= OnGoalScored;
+            engine.MatchFinished -= OnMatchFinished;
         }
 
         private void Update()
@@ -126,8 +264,15 @@ namespace UF.Presentation
                 return;
             }
 
-            clockText.text = engine.Clock.DisplayTime;
-            phaseText.text = PhaseLabel(engine.Phase);
+            if (clockText != null)
+            {
+                clockText.text = engine.Clock.DisplayTime;
+            }
+
+            if (phaseText != null)
+            {
+                phaseText.text = PhaseLabel(engine.Phase);
+            }
 
             if (shootoutText != null)
             {
@@ -138,7 +283,17 @@ namespace UF.Presentation
                 }
             }
 
+            if (pauseButton != null)
+            {
+                pauseButton.gameObject.SetActive(engine.Phase != MatchPhase.FullTime && !pauseObject.activeSelf);
+            }
+
             UpdateRadar();
+            UpdatePlayerStatus();
+            UpdateMatchIndicator();
+            UpdateSprintButton();
+
+            ApplySafeArea(Screen.safeArea, Screen.width, Screen.height);
 
             statsTimer -= Time.deltaTime;
             if (statsTimer <= 0f)
@@ -147,7 +302,7 @@ namespace UF.Presentation
                 UpdateStats();
             }
 
-            if (noticeObject.activeSelf)
+            if (noticeObject != null && noticeObject.activeSelf)
             {
                 noticeTimer -= Time.unscaledDeltaTime;
                 if (noticeTimer <= 0f)
@@ -166,6 +321,7 @@ namespace UF.Presentation
             Image bar = CreatePanel("Scoreboard", matchRoot, new Color(0.015f, 0.025f, 0.055f, 0.86f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -18f), new Vector2(600f, 70f));
+            scoreboardRoot = bar.rectTransform;
 
             homeText = CreateText("HomeName", bar.transform, 26, TextAnchor.MiddleLeft,
                 Color.white, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
@@ -225,7 +381,7 @@ namespace UF.Presentation
 
         private void UpdateRadar()
         {
-            if (radarObject == null)
+            if (radarObject == null || engine == null || engine.Ball == null)
             {
                 return;
             }
@@ -284,10 +440,7 @@ namespace UF.Presentation
                 return;
             }
 
-            float totalPossession = home.PossessionSeconds + away.PossessionSeconds;
-            int homePossession = totalPossession > 0.01f
-                ? Mathf.RoundToInt(home.PossessionSeconds / totalPossession * 100f)
-                : 50;
+            int homePossession = HomePossessionPercent(home, away);
             int awayPossession = 100 - homePossession;
 
             statsText.text = string.Format(
@@ -301,6 +454,300 @@ namespace UF.Presentation
                 home.Corners, away.Corners, home.Fouls, away.Fouls);
         }
 
+        private void BuildPlayerStatus()
+        {
+            playerStatusRoot = CreatePanel("PlayerStatus", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.8f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(26f, -18f), new Vector2(310f, 96f)).rectTransform;
+
+            Text title = CreateText("PlayerStatusTitle", playerStatusRoot, 12, TextAnchor.MiddleLeft,
+                new Color(0.62f, 0.76f, 0.95f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -8f), new Vector2(278f, 18f));
+            title.text = "SELECTED PLAYER";
+
+            playerStatusName = CreateText("PlayerName", playerStatusRoot, 20, TextAnchor.MiddleLeft,
+                Color.white, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -26f), new Vector2(278f, 26f));
+            playerStatusName.fontStyle = FontStyle.Bold;
+
+            playerStatusDetail = CreateText("PlayerDetail", playerStatusRoot, 13, TextAnchor.MiddleLeft,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -50f), new Vector2(278f, 18f));
+
+            Image staminaBackground = CreatePanel("StaminaBar", playerStatusRoot, new Color(0f, 0f, 0f, 0.55f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(16f, 12f), new Vector2(StaminaBarWidth, 14f));
+
+            staminaFill = CreatePanel("StaminaFill", staminaBackground.transform, new Color(0.24f, 0.86f, 0.38f),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(StaminaBarWidth, 14f));
+
+            staminaText = CreateText("StaminaValue", playerStatusRoot, 13, TextAnchor.MiddleRight,
+                new Color(0.86f, 0.92f, 1f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-16f, 10f), new Vector2(80f, 18f));
+            staminaText.text = "100%";
+        }
+
+        private void UpdatePlayerStatus()
+        {
+            if (playerStatusRoot == null || playerStatusName == null)
+            {
+                return;
+            }
+
+            PlayerAgent controlled = engine != null ? engine.ControlledPlayer : null;
+            if (controlled == null || controlled.Definition == null)
+            {
+                playerStatusName.text = "NO PLAYER";
+                playerStatusDetail.text = "Waiting for kick off";
+                displayedStamina = 0f;
+                if (staminaFill != null)
+                {
+                    staminaFill.rectTransform.sizeDelta = new Vector2(0f, 14f);
+                }
+
+                if (staminaText != null)
+                {
+                    staminaText.text = "0%";
+                }
+
+                return;
+            }
+
+            displayedStamina = Mathf.Clamp01(controlled.Stamina);
+            playerStatusName.text = string.Format("{0}. {1}", controlled.Definition.number, controlled.Definition.playerName);
+            playerStatusDetail.text = string.Format("{0}     OVR {1}     {2}", controlled.Definition.PositionLabel,
+                controlled.Definition.rating, controlled.IsGoalkeeper ? "GK" : "OUTFIELD");
+
+            if (staminaFill != null)
+            {
+                staminaFill.rectTransform.sizeDelta = new Vector2(StaminaBarWidth * displayedStamina, 14f);
+                staminaFill.color = displayedStamina > 0.55f
+                    ? new Color(0.24f, 0.86f, 0.38f)
+                    : displayedStamina > 0.28f
+                        ? new Color(1f, 0.78f, 0.18f)
+                        : new Color(0.95f, 0.32f, 0.3f);
+            }
+
+            if (staminaText != null)
+            {
+                staminaText.text = Mathf.RoundToInt(displayedStamina * 100f) + "%";
+            }
+        }
+
+        private void BuildMatchIndicator()
+        {
+            matchIndicatorRoot = CreatePanel("MatchIndicator", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.8f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-26f, -18f), new Vector2(310f, 64f)).rectTransform;
+
+            Text title = CreateText("MatchIndicatorTitle", matchIndicatorRoot, 12, TextAnchor.MiddleLeft,
+                new Color(0.62f, 0.76f, 0.95f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -8f), new Vector2(278f, 18f));
+            title.text = "MATCH INDICATOR";
+
+            possessionText = CreateText("PossessionText", matchIndicatorRoot, 13, TextAnchor.MiddleLeft,
+                new Color(0.86f, 0.92f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -26f), new Vector2(278f, 18f));
+            possessionText.text = "POSSESSION  50% - 50%";
+
+            Image possessionBackground = CreatePanel("PossessionBar", matchIndicatorRoot, new Color(0f, 0f, 0f, 0.55f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(16f, 12f), new Vector2(PossessionBarWidth, 10f));
+
+            possessionFill = CreatePanel("PossessionHomeFill", possessionBackground.transform, new Color(0.2f, 0.5f, 1f),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(PossessionBarWidth, 10f));
+
+            possessionAwayFill = CreatePanel("PossessionAwayFill", possessionBackground.transform, new Color(1f, 0.55f, 0.2f),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(PossessionBarWidth * 0.5f, 0f), new Vector2(PossessionBarWidth * 0.5f, 10f));
+
+            attackText = CreateText("AttackIndicator", matchIndicatorRoot, 13, TextAnchor.MiddleLeft,
+                new Color(1f, 0.84f, 0.3f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-16f, -26f), new Vector2(140f, 18f));
+            attackText.text = "MIDFIELD";
+        }
+
+        private void UpdateMatchIndicator()
+        {
+            if (matchIndicatorRoot == null || possessionText == null || engine == null)
+            {
+                return;
+            }
+
+            TeamState home = engine.GetTeam(0);
+            TeamState away = engine.GetTeam(1);
+            if (home == null || away == null)
+            {
+                return;
+            }
+
+            float total = home.PossessionSeconds + away.PossessionSeconds;
+            float homeShare = total > 0.01f ? home.PossessionSeconds / total : 0.5f;
+            displayedPossessionHome = homeShare;
+
+            if (possessionFill != null)
+            {
+                possessionFill.rectTransform.sizeDelta = new Vector2(PossessionBarWidth * homeShare, 10f);
+                possessionFill.color = Brighten(engine.Config.Home.primaryColor);
+            }
+
+            if (possessionAwayFill != null)
+            {
+                possessionAwayFill.rectTransform.sizeDelta = new Vector2(PossessionBarWidth * (1f - homeShare), 10f);
+                possessionAwayFill.rectTransform.anchoredPosition = new Vector2(PossessionBarWidth * homeShare, 0f);
+                possessionAwayFill.color = Brighten(engine.Config.Away.primaryColor);
+            }
+
+            int homePercent = Mathf.RoundToInt(homeShare * 100f);
+            possessionText.text = string.Format("POSSESSION  {0}% - {1}%", homePercent, 100 - homePercent);
+            if (attackText != null)
+            {
+                attackText.text = AttackLabel();
+            }
+        }
+
+        private string AttackLabel()
+        {
+            if (engine == null || engine.Ball == null)
+            {
+                return "BALL READY";
+            }
+
+            if (!engine.HasUserTeam)
+            {
+                return "SPECTATOR";
+            }
+
+            float relative = engine.Ball.Position.x * (engine.UserTeamIndex == 0 ? 1f : -1f);
+            if (relative > 18f)
+            {
+                return "ATTACKING";
+            }
+
+            if (relative < -18f)
+            {
+                return "DEFENDING";
+            }
+
+            return "MIDFIELD";
+        }
+
+        private void BuildTouchControls()
+        {
+            touchControlsRoot = CreatePanel("TouchControls", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.55f),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-26f, 190f), new Vector2(330f, 170f)).rectTransform;
+
+            Text title = CreateText("TouchControlsTitle", touchControlsRoot, 12, TextAnchor.MiddleLeft,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(14f, -8f), new Vector2(300f, 18f));
+            title.text = "TOUCH CONTROLS";
+
+            string[] ids = { "PASS", "SHOT", "THROUGH", "SPRINT", "TACKLE", "SWITCH", "SKILL", "SUB" };
+            string[] labels = { "PASS", "SHOT", "THRU", "SPRINT", "TACKLE", "SWITCH", "SKILL", "SUB" };
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int column = i % 4;
+                int row = i / 4;
+                CreateControlButton(ids[i], labels[i], touchControlsRoot,
+                    new Vector2(12f + column * 79f, -32f - row * 68f), new Vector2(72f, 60f));
+            }
+
+            RectTransform joystickBackground = CreatePanel("Joystick", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.45f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(120f, 380f), new Vector2(170f, 170f)).rectTransform;
+
+            RectTransform knob = CreatePanel("JoystickKnob", joystickBackground, new Color(0.72f, 0.84f, 1f, 0.85f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(76f, 76f)).rectTransform;
+
+            joystick = joystickBackground.gameObject.AddComponent<VirtualJoystick>();
+            joystick.Setup(joystickBackground, knob, 62f);
+        }
+
+        private void CreateControlButton(string id, string label, Transform parent, Vector2 position, Vector2 size)
+        {
+            RectTransform rect = CreateRect("Control_" + id, parent,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), position, size);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.13f, 0.24f, 0.92f);
+            image.raycastTarget = true;
+
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.interactable = true;
+
+            Text text = CreateText("Label", rect, 13, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            text.text = label;
+            text.fontStyle = FontStyle.Bold;
+
+            controlButtons[id] = button;
+            controlButtonIds.Add(id);
+        }
+
+        private void WireControlButtons()
+        {
+            if (input == null)
+            {
+                return;
+            }
+
+            if (joystick != null)
+            {
+                input.BindJoystick(joystick);
+            }
+
+            WireControlButton("PASS", input.PressPass);
+            WireControlButton("SHOT", input.PressShot);
+            WireControlButton("THROUGH", input.PressThroughBall);
+            WireControlButton("SPRINT", input.ToggleSprint);
+            WireControlButton("TACKLE", input.PressTackle);
+            WireControlButton("SWITCH", input.PressSwitch);
+            WireControlButton("SKILL", input.PressSkill);
+            WireControlButton("SUB", input.PressSubstitute);
+        }
+
+        private void WireControlButton(string id, UnityAction action)
+        {
+            Button button = GetControlButton(id);
+            if (button != null)
+            {
+                button.onClick.AddListener(action);
+            }
+        }
+
+        public Button GetControlButton(string id)
+        {
+            Button button;
+            return controlButtons.TryGetValue(id, out button) ? button : null;
+        }
+
+        private void UpdateSprintButton()
+        {
+            Button sprintButton = GetControlButton("SPRINT");
+            if (sprintButton == null)
+            {
+                return;
+            }
+
+            Image image = sprintButton.GetComponent<Image>();
+            if (image == null)
+            {
+                return;
+            }
+
+            image.color = input != null && input.SprintHeld
+                ? new Color(0.95f, 0.72f, 0.16f, 0.95f)
+                : new Color(0.06f, 0.13f, 0.24f, 0.92f);
+        }
+
         private void BuildControls()
         {
             controlsObject = CreatePanel("Controls", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.72f),
@@ -311,16 +758,20 @@ namespace UF.Presentation
                 new Color(0.86f, 0.92f, 1f),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, -12f), new Vector2(310f, 212f));
+            string substituteLine = engine.IsOneVsOne ? string.Empty : "V               Substitute (tap)\n";
+            string switchLine = engine.IsOneVsOne
+                ? "C               Switch outfield / goalkeeper\n"
+                : "C               Switch player\n";
             controlsText.text =
-                "CONTROLS\n" +
+                (engine.IsOneVsOne ? "1 VS AI CONTROLS\n" : "CONTROLS\n") +
                 "WASD / Arrows   Move\n" +
                 "Shift           Sprint\n" +
                 "Space           Pass (tap) / Shot (hold)\n" +
                 "E               Through ball\n" +
                 "J               Tackle\n" +
                 "L               Skill move\n" +
-                "C               Switch player\n" +
-                "V               Substitute (tap)\n" +
+                switchLine +
+                substituteLine +
                 "H               Toggle this help\n" +
                 "Esc / P         Pause";
         }
@@ -354,25 +805,39 @@ namespace UF.Presentation
             goalText.fontStyle = FontStyle.Bold;
             goalText.text = "GOAL!";
 
-            fullTimeObject = CreatePanel("FullTime", matchRoot, new Color(0.02f, 0.035f, 0.07f, 0.94f),
+            fullTimeObject = CreatePanel("FullTime", matchRoot, new Color(0.02f, 0.035f, 0.07f, 0.96f),
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(680f, 320f)).gameObject;
+                Vector2.zero, new Vector2(720f, 430f)).gameObject;
 
-            Text fullTimeTitle = CreateText("FullTimeTitle", fullTimeObject.transform, 42, TextAnchor.MiddleCenter,
+            fullTimeTitle = CreateText("FullTimeTitle", fullTimeObject.transform, 42, TextAnchor.MiddleCenter,
                 new Color(1f, 0.84f, 0.3f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -34f), new Vector2(620f, 52f));
+                new Vector2(0f, -28f), new Vector2(680f, 52f));
             fullTimeTitle.fontStyle = FontStyle.Bold;
             fullTimeTitle.text = "FULL TIME";
 
             fullTimeScore = CreateText("FullTimeScore", fullTimeObject.transform, 48, TextAnchor.MiddleCenter,
-                Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 12f), new Vector2(620f, 60f));
+                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -82f), new Vector2(680f, 54f));
             fullTimeScore.fontStyle = FontStyle.Bold;
+
+            fullTimeStats = CreateText("FullTimeStats", fullTimeObject.transform, 18, TextAnchor.MiddleLeft,
+                new Color(0.86f, 0.92f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -142f), new Vector2(620f, 118f));
+            fullTimeStats.text = string.Empty;
 
             fullTimeHint = CreateText("RestartHint", fullTimeObject.transform, 20, TextAnchor.MiddleCenter,
                 new Color(0.78f, 0.86f, 0.95f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 44f), new Vector2(620f, 30f));
+                new Vector2(0f, 76f), new Vector2(660f, 30f));
             fullTimeHint.text = "Press R to play again";
+
+            rematchButton = CreateFlowButton("RematchButton", "REMATCH", fullTimeObject.transform,
+                new Vector2(-150f, 22f), new Vector2(180f, 46f));
+            rematchButton.onClick.AddListener(delegate { RematchRequested?.Invoke(); });
+            rematchButton.gameObject.SetActive(false);
+
+            fullTimeMenuButton = CreateFlowButton("FullTimeMenuButton", "MENU", fullTimeObject.transform,
+                new Vector2(150f, 22f), new Vector2(180f, 46f));
+            fullTimeMenuButton.onClick.AddListener(delegate { MenuRequested?.Invoke(); });
 
             pauseObject = CreatePanel("Pause", matchRoot, new Color(0.02f, 0.035f, 0.07f, 0.94f),
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -388,104 +853,44 @@ namespace UF.Presentation
                 new Color(0.8f, 0.88f, 0.96f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -32f), new Vector2(420f, 30f));
             pauseHint.text = "Press Esc to resume";
+
+            resumeButton = CreateFlowButton("ResumeButton", "RESUME", pauseObject.transform,
+                new Vector2(-90f, 20f), new Vector2(150f, 44f));
+            resumeButton.onClick.AddListener(delegate { ResumeRequested?.Invoke(); });
+
+            pauseMenuButton = CreateFlowButton("PauseMenuButton", "MENU", pauseObject.transform,
+                new Vector2(90f, 20f), new Vector2(150f, 44f));
+            pauseMenuButton.onClick.AddListener(delegate { MenuRequested?.Invoke(); });
         }
 
-        private void BuildTeamSelect()
+        private void BuildPauseButton()
         {
-            teamSelectObject = CreatePanel("TeamSelect", transform, new Color(0.012f, 0.022f, 0.045f, 0.97f),
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, Vector2.zero).gameObject;
-
-            RectTransform selectRect = teamSelectObject.GetComponent<RectTransform>();
-            selectRect.offsetMin = Vector2.zero;
-            selectRect.offsetMax = Vector2.zero;
-
-            Text title = CreateText("Title", teamSelectObject.transform, 64, TextAnchor.MiddleCenter,
-                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -150f), new Vector2(900f, 80f));
-            title.fontStyle = FontStyle.Bold;
-            title.text = "ULTIMATE FOOTBALL";
-
-            teamSelectSubtitle = CreateText("Subtitle", teamSelectObject.transform, 24, TextAnchor.MiddleCenter,
-                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -218f), new Vector2(600f, 36f));
-            teamSelectSubtitle.text = "SELECT YOUR TEAM";
-
-            teamSelectUserValue = CreateTeamRow("YourTeam", teamSelectObject.transform, -300f, "YOUR TEAM", out _);
-            teamSelectUserDetail = CreateDetail("YourTeamDetail", teamSelectObject.transform, -340f);
-            teamSelectOpponentValue = CreateTeamRow("Opponent", teamSelectObject.transform, -450f, "OPPONENT", out teamSelectOpponentLabel);
-            teamSelectOpponentDetail = CreateDetail("OpponentDetail", teamSelectObject.transform, -490f);
-
-            Text difficultyLabel = CreateText("DifficultyLabel", teamSelectObject.transform, 22, TextAnchor.MiddleRight,
-                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f),
-                new Vector2(-300f, -600f), new Vector2(220f, 32f));
-            difficultyLabel.text = "DIFFICULTY";
-
-            teamSelectDifficulty = CreateText("Difficulty", teamSelectObject.transform, 30, TextAnchor.MiddleLeft,
-                new Color(1f, 0.84f, 0.3f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
-                new Vector2(-260f, -600f), new Vector2(360f, 36f));
-            teamSelectDifficulty.fontStyle = FontStyle.Bold;
-
-            teamSelectHint = CreateText("Hint", teamSelectObject.transform, 19, TextAnchor.MiddleCenter,
-                new Color(0.8f, 0.88f, 0.98f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 92f), new Vector2(1200f, 34f));
-            teamSelectHint.text = "A / D  choose team      W / S  choose opponent      Q / E  difficulty      ENTER  kick off";
-
-            Text hint2 = CreateText("Hint2", teamSelectObject.transform, 17, TextAnchor.MiddleCenter,
-                new Color(0.55f, 0.65f, 0.8f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 56f), new Vector2(900f, 28f));
-            hint2.text = "Tip: pick a rival with a different rating for a closer match";
+            pauseButton = CreateFlowButton("PauseButton", "PAUSE", matchRoot,
+                new Vector2(-24f, -18f), new Vector2(66f, 40f));
+            pauseButton.GetComponent<RectTransform>().anchorMin = new Vector2(1f, 1f);
+            pauseButton.GetComponent<RectTransform>().anchorMax = new Vector2(1f, 1f);
+            pauseButton.GetComponent<RectTransform>().pivot = new Vector2(1f, 1f);
+            pauseButton.onClick.AddListener(delegate { PauseRequested?.Invoke(); });
         }
 
-        private Text CreateTeamRow(string name, Transform parent, float y, string label, out Text labelText)
+        private Button CreateFlowButton(string objectName, string label, Transform parent, Vector2 position, Vector2 size)
         {
-            labelText = CreateText(name + "Label", parent, 22, TextAnchor.MiddleRight,
-                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f),
-                new Vector2(-300f, y), new Vector2(220f, 32f));
-            labelText.text = label;
+            RectTransform rect = CreateRect(objectName, parent,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), position, size);
 
-            Text value = CreateText(name + "Value", parent, 30, TextAnchor.MiddleLeft,
-                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
-                new Vector2(-260f, y), new Vector2(520f, 36f));
-            value.fontStyle = FontStyle.Bold;
-            return value;
-        }
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.13f, 0.24f, 0.96f);
+            image.raycastTarget = true;
 
-        private Text CreateDetail(string name, Transform parent, float y)
-        {
-            return CreateText(name, parent, 16, TextAnchor.MiddleLeft,
-                new Color(0.55f, 0.66f, 0.82f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
-                new Vector2(-260f, y), new Vector2(560f, 26f));
-        }
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.interactable = true;
 
-        public void ShowTeamSelect(bool includeOpponent = true)
-        {
-            teamSelectObject.SetActive(true);
-            teamSelectOpponentValue.gameObject.SetActive(includeOpponent);
-            teamSelectOpponentDetail.gameObject.SetActive(includeOpponent);
-            teamSelectOpponentLabel.gameObject.SetActive(includeOpponent);
-            teamSelectSubtitle.text = includeOpponent ? "SELECT YOUR TEAM" : "SELECT YOUR CLUB";
-            teamSelectHint.text = includeOpponent
-                ? "A / D  choose team      W / S  choose opponent      Q / E  difficulty      ENTER  kick off"
-                : "A / D  choose club      Q / E  difficulty      ENTER  confirm      ESC  back";
-        }
-
-        public void HideTeamSelect()
-        {
-            teamSelectObject.SetActive(false);
-        }
-
-        public void UpdateTeamSelect(TeamDefinition user, TeamDefinition opponent, Difficulty difficulty)
-        {
-            teamSelectUserValue.text = user.teamName;
-            teamSelectUserValue.color = Brighten(user.primaryColor);
-            teamSelectUserDetail.text = string.Format("OVR {0}     {1}     Star: {2}", user.rating, FormationLabel(user.formation), user.starPlayerName);
-
-            teamSelectOpponentValue.text = opponent.teamName;
-            teamSelectOpponentValue.color = Brighten(opponent.primaryColor);
-            teamSelectOpponentDetail.text = string.Format("OVR {0}     {1}     Star: {2}", opponent.rating, FormationLabel(opponent.formation), opponent.starPlayerName);
-
-            teamSelectDifficulty.text = DifficultyLabel(difficulty);
+            Text text = CreateText("Label", rect, 15, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            text.text = label;
+            text.fontStyle = FontStyle.Bold;
+            return button;
         }
 
         public void ShowPause(bool paused)
@@ -512,18 +917,38 @@ namespace UF.Presentation
             }
         }
 
+        public void SetRematchAvailable(bool available)
+        {
+            rematchAvailable = available;
+            if (rematchButton != null)
+            {
+                rematchButton.gameObject.SetActive(available && fullTimeObject.activeSelf);
+            }
+        }
+
         public void ToggleControls()
         {
-            controlsObject.SetActive(!controlsObject.activeSelf);
+            if (controlsObject != null)
+            {
+                controlsObject.SetActive(!controlsObject.activeSelf);
+            }
         }
 
         private void OnScoreChanged(int home, int away)
         {
-            scoreText.text = string.Format("{0} - {1}", home, away);
+            if (scoreText != null)
+            {
+                scoreText.text = string.Format("{0} - {1}", home, away);
+            }
         }
 
         private void ShowNotice(string message)
         {
+            if (noticeText == null || noticeObject == null)
+            {
+                return;
+            }
+
             noticeText.text = message;
             noticeGroup.alpha = 1f;
             noticeTimer = 2.4f;
@@ -532,7 +957,14 @@ namespace UF.Presentation
 
         private void OnGoalScored(int teamIndex, PlayerAgent scorer, bool ownGoal)
         {
-            TeamDefinition team = engine.GetTeam(teamIndex) != null ? engine.GetTeam(teamIndex).Definition : null;
+            if (goalText == null || goalObject == null)
+            {
+                return;
+            }
+
+            TeamDefinition team = engine != null && engine.GetTeam(teamIndex) != null
+                ? engine.GetTeam(teamIndex).Definition
+                : null;
             goalText.text = ownGoal ? "OWN GOAL!" : "GOAL!";
             goalText.color = team != null ? Brighten(team.primaryColor) : Color.white;
             goalObject.SetActive(true);
@@ -563,6 +995,11 @@ namespace UF.Presentation
 
         private void OnMatchFinished()
         {
+            if (fullTimeScore == null || fullTimeObject == null || engine == null || engine.Config == null)
+            {
+                return;
+            }
+
             string score = string.Format("{0} {1} - {2} {3}",
                 engine.Config.Home.shortName, engine.Score[0], engine.Score[1], engine.Config.Away.shortName);
 
@@ -573,7 +1010,110 @@ namespace UF.Presentation
 
             fullTimeScore.text = score;
             fullTimeScore.color = Color.white;
+            int winner = engine.Score[0] == engine.Score[1]
+                ? engine.ShootoutWinner()
+                : engine.Score[0] > engine.Score[1] ? 0 : 1;
+
+            if (!engine.HasUserTeam)
+            {
+                fullTimeTitle.text = "FULL TIME";
+                fullTimeTitle.color = new Color(1f, 0.84f, 0.3f);
+            }
+            else if (winner < 0)
+            {
+                fullTimeTitle.text = "DRAW";
+                fullTimeTitle.color = new Color(0.95f, 0.9f, 0.72f);
+            }
+            else if (winner == engine.UserTeamIndex)
+            {
+                fullTimeTitle.text = "VICTORY";
+                fullTimeTitle.color = new Color(0.42f, 1f, 0.62f);
+            }
+            else
+            {
+                fullTimeTitle.text = "DEFEAT";
+                fullTimeTitle.color = new Color(1f, 0.48f, 0.46f);
+            }
+
+            fullTimeStats.text = BuildFullTimeStats();
             fullTimeObject.SetActive(true);
+            rematchButton.gameObject.SetActive(rematchAvailable);
+        }
+
+        private string BuildFullTimeStats()
+        {
+            TeamState home = engine.GetTeam(0);
+            TeamState away = engine.GetTeam(1);
+            if (home == null || away == null)
+            {
+                return string.Empty;
+            }
+
+            int homePossession = HomePossessionPercent(home, away);
+            string result = string.Format(
+                "SHOTS   {0} - {1}     ON TARGET   {2} - {3}\n" +
+                "POSSESSION   {4}% - {5}%\n" +
+                "PASSES   {6} - {7}",
+                home.Shots, away.Shots, home.ShotsOnTarget, away.ShotsOnTarget,
+                homePossession, 100 - homePossession, home.Passes, away.Passes);
+
+            if (engine.IsOneVsOne && engine.Config.Settings != null)
+            {
+                result += "\nAI DIFFICULTY   " + engine.Config.Settings.oneVsOneDifficulty.ToString().ToUpperInvariant();
+            }
+
+            return result;
+        }
+
+        private static int HomePossessionPercent(TeamState home, TeamState away)
+        {
+            if (home == null || away == null)
+            {
+                return 50;
+            }
+
+            float totalPossession = home.PossessionSeconds + away.PossessionSeconds;
+            return totalPossession > 0.01f
+                ? Mathf.RoundToInt(home.PossessionSeconds / totalPossession * 100f)
+                : 50;
+        }
+
+        public void ApplySafeArea(Rect area, int width, int height)
+        {
+            if (matchRoot == null || (safeAreaApplied && appliedScreenWidth == width &&
+                appliedScreenHeight == height && appliedSafeArea.Equals(area)))
+            {
+                return;
+            }
+
+            if (width <= 0 || height <= 0)
+            {
+                matchRoot.anchorMin = Vector2.zero;
+                matchRoot.anchorMax = Vector2.one;
+                matchRoot.offsetMin = Vector2.zero;
+                matchRoot.offsetMax = Vector2.zero;
+                appliedSafeArea = new Rect(0f, 0f, width, height);
+                appliedScreenWidth = width;
+                appliedScreenHeight = height;
+                safeAreaApplied = true;
+                return;
+            }
+
+            float left = Mathf.Clamp01(area.xMin / width);
+            float right = Mathf.Clamp01(area.xMax / width);
+            float bottom = Mathf.Clamp01(area.yMin / height);
+            float top = Mathf.Clamp01(area.yMax / height);
+            bool valid = left <= right && bottom <= top;
+
+            matchRoot.anchorMin = valid ? new Vector2(left, bottom) : Vector2.zero;
+            matchRoot.anchorMax = valid ? new Vector2(right, top) : Vector2.one;
+            matchRoot.offsetMin = Vector2.zero;
+            matchRoot.offsetMax = Vector2.zero;
+
+            appliedSafeArea = valid ? area : new Rect(0f, 0f, width, height);
+            appliedScreenWidth = width;
+            appliedScreenHeight = height;
+            safeAreaApplied = true;
         }
 
         private static string PhaseLabel(MatchPhase phase)
@@ -594,42 +1134,6 @@ namespace UF.Presentation
                     return "PENALTIES";
                 default:
                     return string.Empty;
-            }
-        }
-
-        private static string FormationLabel(FormationId formation)
-        {
-            switch (formation)
-            {
-                case FormationId.F442:
-                    return "4-4-2";
-                case FormationId.F4231:
-                    return "4-2-3-1";
-                case FormationId.F352:
-                    return "3-5-2";
-                case FormationId.F4141:
-                    return "4-1-4-1";
-                default:
-                    return "4-3-3";
-            }
-        }
-
-        private static string DifficultyLabel(Difficulty difficulty)
-        {
-            switch (difficulty)
-            {
-                case Difficulty.Amateur:
-                    return "Amateur";
-                case Difficulty.SemiPro:
-                    return "Semi-Pro";
-                case Difficulty.Professional:
-                    return "Professional";
-                case Difficulty.WorldClass:
-                    return "World Class";
-                case Difficulty.Legend:
-                    return "Legend";
-                default:
-                    return difficulty.ToString();
             }
         }
 

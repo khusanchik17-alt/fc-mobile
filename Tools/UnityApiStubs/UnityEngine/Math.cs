@@ -222,6 +222,11 @@ namespace UnityEngine
             this.y = y;
         }
 
+        public static implicit operator Vector2(Vector3 vector)
+        {
+            return new Vector2(vector.x, vector.y);
+        }
+
         public static Vector2 zero => new Vector2(0f, 0f);
         public static Vector2 one => new Vector2(1f, 1f);
         public static Vector2 right => new Vector2(1f, 0f);
@@ -283,6 +288,17 @@ namespace UnityEngine
         public static Vector2 Lerp(Vector2 a, Vector2 b, float t)
         {
             return new Vector2(Mathf.Lerp(a.x, b.x, t), Mathf.Lerp(a.y, b.y, t));
+        }
+
+        public static Vector2 ClampMagnitude(Vector2 vector, float maxLength)
+        {
+            float magnitude = vector.magnitude;
+            if (magnitude <= maxLength || magnitude < 0.00001f)
+            {
+                return vector;
+            }
+
+            return vector / magnitude * maxLength;
         }
     }
 

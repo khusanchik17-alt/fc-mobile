@@ -220,7 +220,19 @@ namespace UF.Match
                 return;
             }
 
-            PlayerAgent kicker = kickingTeam.Players.Count > 9 ? kickingTeam.Players[9] : kickingTeam.Players[0];
+            PlayerAgent kicker = match.IsOneVsOne
+                ? match.NearestPlayerToBall(teamIndex, false)
+                : kickingTeam.Players.Count > 9 ? kickingTeam.Players[9] : null;
+            if (kicker == null && !match.IsOneVsOne)
+            {
+                kicker = match.NearestPlayerToBall(teamIndex, false);
+            }
+
+            if (kicker == null)
+            {
+                return;
+            }
+
             float direction = teamIndex == 0 ? 1f : -1f;
             kicker.Teleport(new Vector3(-0.5f * direction, 0f, 0f));
             kicker.FaceDirection(new Vector3(direction, 0f, 0f));

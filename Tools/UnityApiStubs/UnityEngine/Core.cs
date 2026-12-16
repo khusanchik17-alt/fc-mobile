@@ -9,10 +9,27 @@ namespace UnityEngine
 
         public static void Destroy(Object obj)
         {
+            GameObject gameObject = obj as GameObject;
+            if (gameObject != null)
+            {
+                gameObject.SetActive(false);
+                gameObject.transform.SetParent(null, false);
+            }
         }
 
         public static void Destroy(Object obj, float t)
         {
+            Destroy(obj);
+        }
+
+        public static void DestroyImmediate(Object obj)
+        {
+            Destroy(obj);
+        }
+
+        public static void DestroyImmediate(Object obj, bool allowDestroyingAssets)
+        {
+            Destroy(obj);
         }
 
         public static T Instantiate<T>(T original) where T : Object
@@ -42,7 +59,7 @@ namespace UnityEngine
         public GameObject()
         {
             name = "New Game Object";
-            transformInstance = new Transform();
+            transformInstance = new RectTransform();
             transformInstance.gameObjectInternal = this;
             transformInstance.transformInternal = transformInstance;
             components.Add(transformInstance);
@@ -127,6 +144,49 @@ namespace UnityEngine
 
             return null;
         }
+
+        public T GetComponentInChildren<T>() where T : Component
+        {
+            T own = GetComponent<T>();
+            if (own != null)
+            {
+                return own;
+            }
+
+            for (int i = 0; i < transformInstance.childCount; i++)
+            {
+                T child = transformInstance.GetChild(i).gameObject.GetComponentInChildren<T>();
+                if (child != null)
+                {
+                    return child;
+                }
+            }
+
+            return null;
+        }
+
+        public T[] GetComponentsInChildren<T>() where T : Component
+        {
+            List<T> results = new List<T>();
+            CollectComponents(results);
+            return results.ToArray();
+        }
+
+        private void CollectComponents<T>(List<T> results) where T : Component
+        {
+            for (int i = 0; i < components.Count; i++)
+            {
+                if (components[i] is T typed)
+                {
+                    results.Add(typed);
+                }
+            }
+
+            for (int i = 0; i < transformInstance.childCount; i++)
+            {
+                transformInstance.GetChild(i).gameObject.CollectComponents(results);
+            }
+        }
     }
 
     public class Component : Object
@@ -146,6 +206,33 @@ namespace UnityEngine
         public Component GetComponent(System.Type componentType)
         {
             return gameObjectInternal != null ? gameObjectInternal.GetComponent(componentType) : null;
+        }
+
+        public T GetComponentInChildren<T>() where T : Component
+        {
+            return gameObjectInternal != null ? gameObjectInternal.GetComponentInChildren<T>() : null;
+        }
+
+        public T[] GetComponentsInChildren<T>() where T : Component
+        {
+            return gameObjectInternal != null ? gameObjectInternal.GetComponentsInChildren<T>() : new T[0];
+        }
+
+        public T GetComponentInParent<T>() where T : Component
+        {
+            Transform current = transformInternal;
+            while (current != null)
+            {
+                T component = current.GetComponent<T>();
+                if (component != null)
+                {
+                    return component;
+                }
+
+                current = current.parent;
+            }
+
+            return null;
         }
     }
 
@@ -178,6 +265,22 @@ namespace UnityEngine
     {
         private readonly List<Transform> children = new List<Transform>();
         private Transform parentInternal;
+
+        public new string name
+        {
+            get => gameObjectInternal != null ? gameObjectInternal.name : base.name;
+            set
+            {
+                if (gameObjectInternal != null)
+                {
+                    gameObjectInternal.name = value;
+                }
+                else
+                {
+                    base.name = value;
+                }
+            }
+        }
 
         public Vector3 position { get; set; }
 
@@ -285,7 +388,14 @@ namespace UnityEngine
 
         public static T GetBuiltinResource<T>(string path) where T : Object
         {
-            return null;
+            try
+            {
+                return (T)System.Activator.CreateInstance(typeof(T));
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 
@@ -351,25 +461,115 @@ namespace UnityEngine
 
     public static class Input
     {
+        private static readonly HashSet<KeyCode> downKeys = new HashSet<KeyCode>();
+        private static readonly HashSet<KeyCode> upKeys = new HashSet<KeyCode>();
+        private static readonly HashSet<KeyCode> heldKeys = new HashSet<KeyCode>();
+        private static readonly HashSet<int> mouseButtons = new HashSet<int>();
+        private static readonly List<Touch> touches = new List<Touch>();
+
+        public static Vector3 mousePosition { get; set; } = Vector3.zero;
+        public static int touchCount => touches.Count;
+
         public static bool GetKeyDown(KeyCode key)
         {
-            return false;
+            return downKeys.Contains(key);
         }
 
         public static bool GetKeyUp(KeyCode key)
         {
-            return false;
+            return upKeys.Contains(key);
         }
 
         public static bool GetKey(KeyCode key)
         {
-            return false;
+            return heldKeys.Contains(key);
         }
 
         public static float GetAxisRaw(string axisName)
         {
             return 0f;
         }
+
+        public static bool GetMouseButton(int button)
+        {
+            return mouseButtons.Contains(button);
+        }
+
+        public static Touch GetTouch(int index)
+        {
+            return touches[index];
+        }
+
+        public static void SimulateKeyDown(KeyCode key)
+        {
+            downKeys.Add(key);
+            heldKeys.Add(key);
+            upKeys.Remove(key);
+        }
+
+        public static void SimulateKeyUp(KeyCode key)
+        {
+            downKeys.Remove(key);
+            heldKeys.Remove(key);
+            upKeys.Add(key);
+        }
+
+        public static void SimulateMouseButton(int button, bool pressed)
+        {
+            if (pressed)
+            {
+                mouseButtons.Add(button);
+            }
+            else
+            {
+                mouseButtons.Remove(button);
+            }
+        }
+
+        /// <summary>Simulates a touch frame. Ended/canceled touches stay readable until ResetInput.</summary>
+        public static void SimulateTouch(int fingerId, Vector2 position, TouchPhase phase)
+        {
+            for (int i = touches.Count - 1; i >= 0; i--)
+            {
+                if (touches[i].fingerId == fingerId)
+                {
+                    touches.RemoveAt(i);
+                }
+            }
+
+            touches.Add(new Touch
+            {
+                fingerId = fingerId,
+                position = position,
+                phase = phase
+            });
+        }
+
+        public static void ResetInput()
+        {
+            downKeys.Clear();
+            upKeys.Clear();
+            heldKeys.Clear();
+            mouseButtons.Clear();
+            touches.Clear();
+            mousePosition = Vector3.zero;
+        }
+    }
+
+    public enum TouchPhase
+    {
+        Began = 0,
+        Moved = 1,
+        Stationary = 2,
+        Ended = 3,
+        Canceled = 4
+    }
+
+    public struct Touch
+    {
+        public int fingerId;
+        public Vector2 position;
+        public TouchPhase phase;
     }
 
     public enum KeyCode

@@ -2,15 +2,21 @@ namespace UnityEngine
 {
     public static class QualitySettings
     {
-        public static string[] names => new string[0];
+        private static int qualityLevel;
+
+        public static string[] names => new[] { "Low", "Medium", "High" };
+        public static int antiAliasing { get; set; }
+        public static float shadowDistance { get; set; }
+        public static int pixelLightCount { get; set; }
 
         public static int GetQualityLevel()
         {
-            return 0;
+            return qualityLevel;
         }
 
         public static void SetQualityLevel(int index, bool applyExpensiveChanges)
         {
+            qualityLevel = index;
         }
 
         public static Rendering.RenderPipelineAsset renderPipeline { get; set; }

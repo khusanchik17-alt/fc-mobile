@@ -38,6 +38,8 @@ namespace UF.Match
         /// <summary>Pass button. Falls back to a clearance when no team-mate is available.</summary>
         public void RequestPass(bool throughBall)
         {
+            CancelShotCharge();
+
             if (controlledPlayer == null || BallOwner != controlledPlayer)
             {
                 return;
@@ -47,16 +49,16 @@ namespace UF.Match
                 ? controlledPlayer.Brain.FindBestPassTarget(this, throughBall)
                 : null;
 
-            if (target == null)
+            if (target != null && TryPass(controlledPlayer, target, 1f, throughBall))
             {
-                Vector3 direction = controlledPlayer.transform.forward;
-                ReleaseBall(controlledPlayer, direction * 19f + Vector3.up * 2.5f, Vector3.zero);
-                controlledPlayer.ActionCooldown = 0.5f;
-                controlledPlayer.PlayAction(PlayerAction.Pass, 0.45f);
                 return;
             }
 
-            TryPass(controlledPlayer, target, 1f, throughBall);
+            // No usable target or a blocked lane: clear the ball instead of leaving it stuck.
+            Vector3 direction = controlledPlayer.transform.forward;
+            ReleaseBall(controlledPlayer, direction * 19f + Vector3.up * 2.5f, Vector3.zero);
+            controlledPlayer.ActionCooldown = 0.5f;
+            controlledPlayer.PlayAction(PlayerAction.Pass, 0.45f);
         }
 
         public void BeginShotCharge()
@@ -74,6 +76,23 @@ namespace UF.Match
         {
             shotCharging = false;
             shotCharge = 0f;
+            if (controlledPlayer != null)
+            {
+                controlledPlayer.KickCharge = 0f;
+            }
+        }
+
+        /// <summary>Immediate shot used by the touch HUD; power is normalised 0..1.</summary>
+        public void RequestShot(float power01)
+        {
+            if (controlledPlayer == null || BallOwner != controlledPlayer || controlledPlayer.ActionCooldown > 0f)
+            {
+                return;
+            }
+
+            shotCharging = true;
+            shotCharge = Mathf.Clamp01(power01) * MaxShotCharge;
+            ReleaseShot();
         }
 
         public void ReleaseShot()
@@ -103,6 +122,7 @@ namespace UF.Match
 
             TryShot(controlledPlayer, aim, power);
             shotCharge = 0f;
+            controlledPlayer.KickCharge = 0f;
         }
 
         public void RequestTackle()
@@ -116,6 +136,7 @@ namespace UF.Match
             {
                 if (!TryTackle(controlledPlayer))
                 {
+                    controlledPlayer.ActionCooldown = 0.55f;
                     controlledPlayer.PlayAction(PlayerAction.Tackle, 0.55f);
                 }
 
@@ -129,7 +150,7 @@ namespace UF.Match
             if (BallOwner == null && distanceToBall < 2.4f)
             {
                 Vector3 direction = controlledPlayer.transform.forward;
-                Ball.ReleasePossession(direction * 7f + Vector3.up * 1.2f, Vector3.zero);
+                Ball.ReleasePossession(direction * 7f + Vector3.up * 1.2f, Vector3.zero, controlledPlayer.Rig != null ? controlledPlayer.Rig.BodyCollider : null);
                 lastTouchPlayer = controlledPlayer;
                 lastTouchTeam = controlledPlayer.TeamIndex;
             }

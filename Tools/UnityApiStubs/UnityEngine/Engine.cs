@@ -11,6 +11,13 @@ namespace UnityEngine
         Multiply = 3
     }
 
+    public static class Physics
+    {
+        public static void IgnoreCollision(Collider collider1, Collider collider2, bool ignore = true)
+        {
+        }
+    }
+
     public class PhysicsMaterial : Object
     {
         public float bounciness { get; set; }
@@ -60,7 +67,15 @@ namespace UnityEngine
 
     public class Collider : Behaviour
     {
+        public bool isTrigger { get; set; }
+
         public PhysicsMaterial sharedMaterial { get; set; }
+    }
+
+    public class BoxCollider : Collider
+    {
+        public Vector3 center { get; set; }
+        public Vector3 size { get; set; } = Vector3.one;
     }
 
     public class SphereCollider : Collider
@@ -115,6 +130,8 @@ namespace UnityEngine
     public class Collision
     {
         public Vector3 relativeVelocity { get; set; }
+
+        public Collider collider { get; set; }
     }
 
     public class Mesh : Object

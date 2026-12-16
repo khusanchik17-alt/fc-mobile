@@ -1,0 +1,19 @@
+{
+    "name": "UF.PlayModeTests",
+    "rootNamespace": "UF.Tests.PlayMode",
+    "references": [
+        "UF.Gameplay",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludeFromBuild": true,
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

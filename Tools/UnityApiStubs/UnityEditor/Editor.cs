@@ -197,8 +197,22 @@ namespace UnityEditor
         }
     }
 
+    public enum GraphicsDeviceType
+    {
+        OpenGLES2 = 0,
+        OpenGLES3 = 1,
+        Metal = 2,
+        Vulkan = 3,
+        D3D11 = 4,
+        D3D12 = 5
+    }
+
     public static class PlayerSettings
     {
+        public static void SetGraphicsAPIs(BuildTarget buildTarget, GraphicsDeviceType[] graphicsAPIs)
+        {
+        }
+
         public static void SetScriptingBackend(NamedBuildTarget target, ScriptingImplementation backend)
         {
         }

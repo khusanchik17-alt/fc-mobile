@@ -76,6 +76,13 @@ namespace UF.Core
         Legend = 4
     }
 
+    public enum OneVsOneDifficulty
+    {
+        Easy = 0,
+        Medium = 1,
+        Hard = 2
+    }
+
     public enum QualityTier
     {
         Low = 0,
@@ -86,6 +93,7 @@ namespace UF.Core
     public enum MatchMode
     {
         FullMatch,
+        OneVsOne,
         Training,
         PenaltyShootout
     }
@@ -93,8 +101,10 @@ namespace UF.Core
     public enum GameMode
     {
         QuickMatch,
+        OneVsOne,
         Career,
-        Tournament
+        Tournament,
+        Online
     }
 
     public enum CardType

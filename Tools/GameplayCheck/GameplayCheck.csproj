@@ -19,6 +19,10 @@
     <Compile Include="../../Assets/_Project/Scripts/Simulation/**/*.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Rendering/**/*.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Presentation/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Audio/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Network/**/*.cs" />
+    <Compile Include="LoopbackTransport.cs" />
+    <Compile Include="OneVsOneChecks.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
 </Project>

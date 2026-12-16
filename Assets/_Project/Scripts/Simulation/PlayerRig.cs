@@ -36,6 +36,8 @@ namespace UF.Simulation
         public Transform FootRight { get; private set; }
 
         public SkinnedMeshRenderer Renderer { get; private set; }
+        public Rigidbody Body { get; private set; }
+        public CapsuleCollider BodyCollider { get; private set; }
         public Material[] Materials { get; internal set; }
 
         private readonly List<Transform> bones = new List<Transform>(14);
@@ -58,7 +60,20 @@ namespace UF.Simulation
             Root.localPosition = Vector3.zero;
             Root.localRotation = Quaternion.identity;
 
-            hipsHeight = 0.95f * Mathf.Clamp(player.height / 1.8f, 0.92f, 1.08f);
+            float bodyScale = Mathf.Clamp(player.height / 1.8f, 0.92f, 1.08f);
+            Body = rigObject.AddComponent<Rigidbody>();
+            Body.isKinematic = true;
+            Body.useGravity = false;
+            Body.collisionDetectionMode = CollisionDetectionMode.Discrete;
+
+            BodyCollider = rigObject.AddComponent<CapsuleCollider>();
+            BodyCollider.center = new Vector3(0f, 0.9f * bodyScale, 0f);
+            BodyCollider.radius = 0.32f * bodyScale;
+            BodyCollider.height = 1.8f * bodyScale;
+            BodyCollider.direction = 1;
+            BodyCollider.isTrigger = false;
+
+            hipsHeight = 0.95f * bodyScale;
 
             Hips = CreateBone("Hips", Root, new Vector3(0f, hipsHeight, 0f));
             Spine = CreateBone("Spine", Hips, new Vector3(0f, 0.13f, 0f));

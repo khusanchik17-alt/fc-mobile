@@ -62,6 +62,12 @@ namespace UF.Match
             IsRunning = true;
         }
 
+        public void SetNetworkTime(float minutes, int half)
+        {
+            MatchMinutes = Mathf.Max(0f, minutes);
+            Half = Mathf.Clamp(half, 1, 2);
+        }
+
         public void Tick(float deltaTime)
         {
             if (!IsRunning || IsFinished)

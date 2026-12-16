@@ -2,15 +2,17 @@ using System;
 using System.Collections.Generic;
 using UF.Core;
 using UF.Data;
+using UF.Match;
+using UF.Network;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace UF.Presentation
 {
     /// <summary>
-    /// Everything outside the match: main menu, career hub with the league table, tournament
-    /// bracket, post-match summary and the controls screen. Built with uGUI at runtime so the
-    /// project stays a single bootstrap scene with no prefab or scene plumbing.
+    /// Everything outside the match: main menu, play menu, team selection, career hub with the
+    /// league table, tournament bracket, settings, squad management, post-match summary and the
+    /// controls screen. Built with uGUI at runtime so the project stays a single bootstrap scene.
     /// </summary>
     public sealed class FrontEndHud : MonoBehaviour
     {
@@ -18,10 +20,14 @@ namespace UF.Presentation
         {
             None,
             MainMenu,
+            PlayMenu,
             CareerHub,
             TournamentHub,
             Result,
-            Controls
+            Controls,
+            Settings,
+            Squad,
+            Lobby
         }
 
         private static readonly Color Gold = new Color(1f, 0.84f, 0.3f);
@@ -33,14 +39,22 @@ namespace UF.Presentation
         private RectTransform root;
 
         private GameObject mainMenuObject;
+        private GameObject playMenuObject;
         private GameObject careerObject;
         private GameObject tournamentObject;
         private GameObject resultObject;
         private GameObject controlsObject;
+        private GameObject settingsObject;
+        private GameObject squadObject;
+        private GameObject teamSelectObject;
+        private GameObject lobbyObject;
 
-        private readonly string[] menuLabels = { "QUICK MATCH", "CAREER", "TOURNAMENT", "CONTROLS", "QUIT" };
+        private readonly string[] menuLabels = { "PLAY", "SQUAD", "SETTINGS", "CONTROLS", "QUIT" };
+        private readonly string[] playLabels = { "QUICK MATCH", "1 VS AI", "CAREER", "TOURNAMENT", "ONLINE", "BACK" };
         private Text[] menuTexts;
+        private Text[] playTexts;
         private int menuIndex;
+        private int playIndex;
         private float inputLock;
         private Screen screen;
 
@@ -68,35 +82,115 @@ namespace UF.Presentation
         private Text resultDetail;
         private Text resultHint;
 
+        private readonly string[] settingLabels =
+        {
+            "DIFFICULTY",
+            "MATCH LENGTH",
+            "RADAR",
+            "NIGHT MATCH",
+            "AUTO SWITCH",
+            "AUTO SUBS",
+            "CAMERA HEIGHT",
+            "GRAPHICS",
+            "MASTER VOLUME",
+            "MUSIC VOLUME",
+            "SFX VOLUME"
+        };
+
+        private Text[] settingTexts;
+        private Text[] settingValues;
+        private Button[] settingLeftButtons;
+        private Button[] settingRightButtons;
+        private MatchSettings settings;
+        private int settingIndex;
+
+        private Text squadTeamName;
+        private Text squadFormation;
+        private Text squadRating;
+        private Text squadHint;
+        private readonly Text[] squadRows = new Text[18];
+        private TeamDefinition squadTeam;
+
+        private Text teamSelectUserValue;
+        private Text teamSelectUserDetail;
+        private Text teamSelectOpponentValue;
+        private Text teamSelectOpponentDetail;
+        private Text teamSelectOpponentLabel;
+        private Text teamSelectDifficulty;
+        private Text teamSelectSubtitle;
+        private Text teamSelectHint;
+        private bool teamSelectIncludeOpponent = true;
+        private bool teamSelectOneVsOne;
+
+        private Text lobbyStatus;
+        private Text lobbyRoomTitle;
+        private Text lobbyPlayers;
+        private Text lobbyReadyLabel;
+        private InputField lobbyAddressInput;
+        private InputField lobbyRoomInput;
+        private Button lobbyConnectButton;
+        private Button lobbyCreateButton;
+        private Button lobbyJoinButton;
+        private Button lobbyReadyButton;
+        private Button lobbyStartButton;
+        private Button lobbyLeaveButton;
+
         public event Action QuickMatchSelected;
+        public event Action OneVsOneSelected;
         public event Action CareerSelected;
         public event Action TournamentSelected;
+        public event Action OnlineSelected;
         public event Action QuitSelected;
+        public event Action PlaySelected;
+        public event Action SquadSelected;
+        public event Action SettingsSelected;
         public event Action PlayCareerMatch;
         public event Action SimulateCareerMatch;
         public event Action NewCareerSeason;
         public event Action PlayTournamentMatch;
         public event Action BackToMenu;
         public event Action ContinueFromResult;
+        public event Action<MatchSettings> SettingsChanged;
+        public event Action<TeamDefinition> SquadFormationChanged;
+        public event Action<string> LobbyConnectRequested;
+        public event Action LobbyCreateRequested;
+        public event Action<string> LobbyJoinRequested;
+        public event Action LobbyReadyToggled;
+        public event Action LobbyStartRequested;
+        public event Action LobbyLeaveRequested;
+
+        public GameObject MainMenuObject => mainMenuObject;
+        public GameObject PlayMenuObject => playMenuObject;
+        public GameObject CareerHubObject => careerObject;
+        public GameObject TournamentHubObject => tournamentObject;
+        public GameObject ResultObject => resultObject;
+        public GameObject ControlsObject => controlsObject;
+        public GameObject SettingsObject => settingsObject;
+        public GameObject SquadObject => squadObject;
+        public GameObject TeamSelectObject => teamSelectObject;
+        public GameObject LobbyObject => lobbyObject;
+        public string LobbyAddressText => lobbyAddressInput != null ? lobbyAddressInput.text : string.Empty;
+        public string LobbyRoomCodeText => lobbyRoomInput != null ? lobbyRoomInput.text : string.Empty;
+        public Button LobbyCreateButton => lobbyCreateButton;
+        public Button LobbyJoinButton => lobbyJoinButton;
+        public Button LobbyReadyButton => lobbyReadyButton;
+        public Button LobbyStartButton => lobbyStartButton;
+        public Button LobbyLeaveButton => lobbyLeaveButton;
+        public string[] MenuLabels => (string[])menuLabels.Clone();
+        public string[] PlayLabels => (string[])playLabels.Clone();
+        public string[] SettingLabels => (string[])settingLabels.Clone();
+        public int SettingRowCount => settingLabels.Length;
+        public Text SquadTeamName => squadTeamName;
+        public Text SquadFormation => squadFormation;
+        public Text TeamSelectUserValue => teamSelectUserValue;
+        public Text TeamSelectOpponentValue => teamSelectOpponentValue;
+        public Text TeamSelectDifficulty => teamSelectDifficulty;
+        public Text TeamSelectSubtitle => teamSelectSubtitle;
+        public Text TeamSelectHint => teamSelectHint;
 
         private void Awake()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font == null)
-            {
-                font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            }
-
-            Canvas canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-
-            CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            gameObject.AddComponent<GraphicRaycaster>();
-
+            EnsureCanvas();
             root = CreateRect("FrontEndRoot", transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Vector2.zero);
             root.anchorMin = Vector2.zero;
             root.anchorMax = Vector2.one;
@@ -104,11 +198,47 @@ namespace UF.Presentation
             root.offsetMax = Vector2.zero;
 
             BuildMainMenu();
+            BuildPlayMenu();
             BuildCareerHub();
             BuildTournamentHub();
             BuildResult();
             BuildControls();
+            BuildSettings();
+            BuildSquad();
+            BuildTeamSelect();
+            BuildLobby();
             HideAll();
+        }
+
+        private void EnsureCanvas()
+        {
+            if (gameObject.GetComponent<Canvas>() == null)
+            {
+                Canvas canvas = gameObject.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            }
+
+            if (gameObject.GetComponent<CanvasScaler>() == null)
+            {
+                CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+            }
+
+            if (gameObject.GetComponent<GraphicRaycaster>() == null)
+            {
+                gameObject.AddComponent<GraphicRaycaster>();
+            }
+
+            if (font == null)
+            {
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (font == null)
+                {
+                    font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                }
+            }
         }
 
         private void Update()
@@ -129,6 +259,9 @@ namespace UF.Presentation
                 case Screen.MainMenu:
                     HandleMainMenu();
                     break;
+                case Screen.PlayMenu:
+                    HandlePlayMenu();
+                    break;
                 case Screen.CareerHub:
                     HandleCareerHub();
                     break;
@@ -147,6 +280,15 @@ namespace UF.Presentation
                         BackToMenu?.Invoke();
                     }
                     break;
+                case Screen.Settings:
+                    HandleSettings();
+                    break;
+                case Screen.Squad:
+                    HandleSquad();
+                    break;
+                case Screen.Lobby:
+                    HandleLobby();
+                    break;
             }
         }
 
@@ -158,6 +300,79 @@ namespace UF.Presentation
             Activate(mainMenuObject);
             RefreshMenu();
             inputLock = 0.2f;
+        }
+
+        public void ShowPlayMenu()
+        {
+            screen = Screen.PlayMenu;
+            playIndex = 0;
+            Activate(playMenuObject);
+            RefreshPlayMenu();
+            inputLock = 0.2f;
+        }
+
+        public void ShowSettings(MatchSettings matchSettings)
+        {
+            settings = matchSettings;
+            settingIndex = 0;
+            UpdateSettings();
+            Activate(settingsObject);
+            screen = Screen.Settings;
+            inputLock = 0.2f;
+        }
+
+        public void ShowSquad(TeamDefinition team)
+        {
+            squadTeam = team;
+            UpdateSquad();
+            Activate(squadObject);
+            screen = Screen.Squad;
+            inputLock = 0.2f;
+        }
+
+        public void ShowTeamSelect(bool includeOpponent = true, bool oneVsOne = false)
+        {
+            teamSelectIncludeOpponent = includeOpponent;
+            teamSelectOneVsOne = oneVsOne;
+            teamSelectOpponentValue.gameObject.SetActive(includeOpponent);
+            teamSelectOpponentDetail.gameObject.SetActive(includeOpponent);
+            teamSelectOpponentLabel.gameObject.SetActive(includeOpponent);
+            teamSelectOpponentLabel.text = oneVsOne ? "AI OPPONENT" : "OPPONENT";
+            teamSelectSubtitle.text = oneVsOne
+                ? "1 VS AI - TEAM SELECT"
+                : includeOpponent ? "SELECT YOUR TEAM" : "SELECT YOUR CLUB";
+            teamSelectHint.text = includeOpponent
+                ? oneVsOne
+                    ? "A / D  choose team      W / S  choose AI club      Q / E  Easy / Medium / Hard      ENTER  kick off"
+                    : "A / D  choose team      W / S  choose opponent      Q / E  difficulty      ENTER  kick off"
+                : "A / D  choose club      Q / E  difficulty      ENTER  confirm      ESC  back";
+            Activate(teamSelectObject);
+            screen = Screen.None;
+            inputLock = 0.2f;
+        }
+
+        public void UpdateTeamSelect(TeamDefinition user, TeamDefinition opponent, Difficulty difficulty,
+            OneVsOneDifficulty oneVsOneDifficulty = OneVsOneDifficulty.Medium)
+        {
+            teamSelectUserValue.text = user.teamName;
+            teamSelectUserValue.color = Brighten(user.primaryColor);
+            teamSelectUserDetail.text = string.Format("OVR {0}     {1}     Star: {2}", user.rating, FormationLabel(user.formation), user.starPlayerName);
+
+            teamSelectOpponentValue.text = opponent.teamName;
+            teamSelectOpponentValue.color = Brighten(opponent.primaryColor);
+            teamSelectOpponentDetail.text = string.Format("OVR {0}     {1}     Star: {2}", opponent.rating, FormationLabel(opponent.formation), opponent.starPlayerName);
+
+            teamSelectDifficulty.text = teamSelectOneVsOne
+                ? OneVsOneDifficultyLabel(oneVsOneDifficulty)
+                : DifficultyLabel(difficulty);
+        }
+
+        public void HideTeamSelect()
+        {
+            if (teamSelectObject != null)
+            {
+                teamSelectObject.SetActive(false);
+            }
         }
 
         public void ShowCareerHub(CareerSave save)
@@ -190,23 +405,93 @@ namespace UF.Presentation
             inputLock = 0.2f;
         }
 
+        public void ShowLobby(string endpoint, string status)
+        {
+            screen = Screen.Lobby;
+            lobbyAddressInput.text = string.IsNullOrEmpty(endpoint) ? "127.0.0.1:7777" : endpoint;
+            lobbyRoomInput.text = string.Empty;
+            lobbyStatus.text = string.IsNullOrEmpty(status) ? "SERVER OFFLINE" : status;
+            lobbyRoomTitle.text = "ROOM: -";
+            lobbyPlayers.text = "Create a room or enter a room code.";
+            lobbyReadyLabel.text = "READY";
+            lobbyCreateButton.interactable = true;
+            lobbyJoinButton.interactable = true;
+            lobbyReadyButton.interactable = false;
+            lobbyStartButton.interactable = false;
+            lobbyLeaveButton.interactable = false;
+            Activate(lobbyObject);
+            inputLock = 0.2f;
+        }
+
+        public void SetLobbyStatus(string status)
+        {
+            lobbyStatus.text = status ?? string.Empty;
+        }
+
+        public void SetLobbyRoom(RoomState state, bool isHost, bool localReady)
+        {
+            lobbyRoomTitle.text = "ROOM: " + state.Room.RoomId;
+            string header = state.Room.HostName + "   " + state.Room.PlayerCount + "/" + state.Room.MaxPlayers +
+                            "   " + (state.Room.Started ? "IN MATCH" : "WAITING");
+            string players = header;
+            for (int i = 0; i < state.Players.Length; i++)
+            {
+                RoomPlayer player = state.Players[i];
+                players += "\n" + (i + 1) + ". " + player.PlayerName +
+                           "   TEAM " + (player.TeamIndex + 1) +
+                           (player.Ready ? "   READY" : "   NOT READY");
+            }
+
+            lobbyPlayers.text = players;
+            lobbyCreateButton.interactable = false;
+            lobbyJoinButton.interactable = false;
+            lobbyReadyButton.interactable = !state.Room.Started;
+            lobbyStartButton.interactable = isHost && !state.Room.Started &&
+                                            state.Players.Length >= 2 && AllPlayersReady(state);
+            lobbyLeaveButton.interactable = true;
+            lobbyReadyLabel.text = localReady ? "NOT READY" : "READY";
+        }
+
+        private static bool AllPlayersReady(RoomState state)
+        {
+            for (int i = 0; i < state.Players.Length; i++)
+            {
+                if (!state.Players[i].Ready)
+                {
+                    return false;
+                }
+            }
+
+            return state.Players.Length > 0;
+        }
+
         public void HideAll()
         {
             screen = Screen.None;
             if (mainMenuObject != null) mainMenuObject.SetActive(false);
+            if (playMenuObject != null) playMenuObject.SetActive(false);
             if (careerObject != null) careerObject.SetActive(false);
             if (tournamentObject != null) tournamentObject.SetActive(false);
             if (resultObject != null) resultObject.SetActive(false);
             if (controlsObject != null) controlsObject.SetActive(false);
+            if (settingsObject != null) settingsObject.SetActive(false);
+            if (squadObject != null) squadObject.SetActive(false);
+            if (teamSelectObject != null) teamSelectObject.SetActive(false);
+            if (lobbyObject != null) lobbyObject.SetActive(false);
         }
 
         private void Activate(GameObject target)
         {
             mainMenuObject.SetActive(false);
+            playMenuObject.SetActive(false);
             careerObject.SetActive(false);
             tournamentObject.SetActive(false);
             resultObject.SetActive(false);
             controlsObject.SetActive(false);
+            settingsObject.SetActive(false);
+            squadObject.SetActive(false);
+            teamSelectObject.SetActive(false);
+            if (lobbyObject != null) lobbyObject.SetActive(false);
 
             if (target != null)
             {
@@ -241,13 +526,13 @@ namespace UF.Presentation
             switch (menuIndex)
             {
                 case 0:
-                    QuickMatchSelected?.Invoke();
+                    PlaySelected?.Invoke();
                     break;
                 case 1:
-                    CareerSelected?.Invoke();
+                    SquadSelected?.Invoke();
                     break;
                 case 2:
-                    TournamentSelected?.Invoke();
+                    SettingsSelected?.Invoke();
                     break;
                 case 3:
                     screen = Screen.Controls;
@@ -256,6 +541,69 @@ namespace UF.Presentation
                 case 4:
                     QuitSelected?.Invoke();
                     break;
+            }
+        }
+
+        private void HandlePlayMenu()
+        {
+            if (UpPressed())
+            {
+                playIndex = (playIndex + playLabels.Length - 1) % playLabels.Length;
+                RefreshPlayMenu();
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (DownPressed())
+            {
+                playIndex = (playIndex + 1) % playLabels.Length;
+                RefreshPlayMenu();
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                inputLock = 0.2f;
+                BackToMenu?.Invoke();
+                return;
+            }
+
+            if (!ConfirmPressed())
+            {
+                return;
+            }
+
+            inputLock = 0.2f;
+            switch (playIndex)
+            {
+                case 0:
+                    QuickMatchSelected?.Invoke();
+                    break;
+                case 1:
+                    OneVsOneSelected?.Invoke();
+                    break;
+                case 2:
+                    CareerSelected?.Invoke();
+                    break;
+                case 3:
+                    TournamentSelected?.Invoke();
+                    break;
+                case 4:
+                    OnlineSelected?.Invoke();
+                    break;
+                case 5:
+                    BackToMenu?.Invoke();
+                    break;
+            }
+        }
+
+        private void HandleLobby()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                inputLock = 0.2f;
+                LobbyLeaveRequested?.Invoke();
             }
         }
 
@@ -305,6 +653,252 @@ namespace UF.Presentation
             }
         }
 
+        private void HandleSettings()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                inputLock = 0.2f;
+                BackToMenu?.Invoke();
+                return;
+            }
+
+            if (UpPressed())
+            {
+                settingIndex = (settingIndex + settingLabels.Length - 1) % settingLabels.Length;
+                UpdateSettings();
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (DownPressed())
+            {
+                settingIndex = (settingIndex + 1) % settingLabels.Length;
+                UpdateSettings();
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
+            {
+                ChangeSetting(settingIndex, -1);
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
+            {
+                ChangeSetting(settingIndex, 1);
+                inputLock = 0.12f;
+            }
+        }
+
+        private void HandleSquad()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                inputLock = 0.2f;
+                BackToMenu?.Invoke();
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
+            {
+                CycleFormation(-1);
+                inputLock = 0.12f;
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
+            {
+                CycleFormation(1);
+                inputLock = 0.12f;
+            }
+        }
+
+        public void ChangeSetting(int row, int direction)
+        {
+            if (settings == null)
+            {
+                return;
+            }
+
+            switch (row)
+            {
+                case 0:
+                    settings.difficulty = (Difficulty)Mathf.Clamp((int)settings.difficulty + direction, 0, 4);
+                    break;
+                case 1:
+                    settings.realMinutes = CycleLength(settings.realMinutes, direction);
+                    break;
+                case 2:
+                    settings.showRadar = !settings.showRadar;
+                    break;
+                case 3:
+                    settings.nightMatch = !settings.nightMatch;
+                    break;
+                case 4:
+                    settings.autoSwitch = !settings.autoSwitch;
+                    break;
+                case 5:
+                    settings.autoSubs = !settings.autoSubs;
+                    break;
+                case 6:
+                    settings.cameraHeight = CycleCameraHeight(settings.cameraHeight, direction);
+                    break;
+                case 7:
+                    settings.qualityTier = (QualityTier)Mathf.Clamp((int)settings.qualityTier + direction, 0, 2);
+                    break;
+                case 8:
+                    settings.masterVolume = Mathf.Clamp01(settings.masterVolume + direction * 0.1f);
+                    break;
+                case 9:
+                    settings.musicVolume = Mathf.Clamp01(settings.musicVolume + direction * 0.1f);
+                    break;
+                case 10:
+                    settings.sfxVolume = Mathf.Clamp01(settings.sfxVolume + direction * 0.1f);
+                    break;
+            }
+
+            UpdateSettings();
+            SettingsChanged?.Invoke(settings);
+        }
+
+        private static float CycleLength(float current, int direction)
+        {
+            float[] values = { 4f, 6f, 8f, 10f };
+            int index = 0;
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (Mathf.Abs(values[i] - current) < 0.01f)
+                {
+                    index = i;
+                }
+            }
+
+            return values[(index + direction + values.Length) % values.Length];
+        }
+
+        private static float CycleCameraHeight(float current, int direction)
+        {
+            float[] values = { 0.8f, 1f, 1.2f, 1.5f };
+            int index = 0;
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (Mathf.Abs(values[i] - current) < 0.01f)
+                {
+                    index = i;
+                }
+            }
+
+            return values[(index + direction + values.Length) % values.Length];
+        }
+
+        private void UpdateSettings()
+        {
+            if (settings == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < settingLabels.Length; i++)
+            {
+                bool selected = i == settingIndex;
+                settingTexts[i].color = selected ? Gold : SoftText;
+                settingTexts[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
+
+                string value;
+                switch (i)
+                {
+                    case 0:
+                        value = DifficultyLabel(settings.difficulty);
+                        break;
+                    case 1:
+                        value = Mathf.RoundToInt(settings.realMinutes) + " MIN";
+                        break;
+                    case 2:
+                        value = settings.showRadar ? "ON" : "OFF";
+                        break;
+                    case 3:
+                        value = settings.nightMatch ? "ON" : "OFF";
+                        break;
+                    case 4:
+                        value = settings.autoSwitch ? "ON" : "OFF";
+                        break;
+                    case 5:
+                        value = settings.autoSubs ? "ON" : "OFF";
+                        break;
+                    case 6:
+                        value = settings.cameraHeight.ToString("0.0") + "x";
+                        break;
+                    case 7:
+                        value = GraphicsQuality.Label(settings.qualityTier);
+                        break;
+                    case 8:
+                        value = Mathf.RoundToInt(settings.masterVolume * 100f) + "%";
+                        break;
+                    case 9:
+                        value = Mathf.RoundToInt(settings.musicVolume * 100f) + "%";
+                        break;
+                    case 10:
+                        value = Mathf.RoundToInt(settings.sfxVolume * 100f) + "%";
+                        break;
+                    default:
+                        value = string.Empty;
+                        break;
+                }
+
+                settingValues[i].text = value;
+                settingValues[i].color = selected ? Color.white : SoftText;
+            }
+        }
+
+        public void CycleFormation(int direction)
+        {
+            if (squadTeam == null)
+            {
+                return;
+            }
+
+            int formationIndex = (int)squadTeam.formation;
+            formationIndex = (formationIndex + direction + FormationCatalog.All.Length) % FormationCatalog.All.Length;
+            squadTeam.formation = (FormationId)formationIndex;
+            UpdateSquad();
+            SquadFormationChanged?.Invoke(squadTeam);
+        }
+
+        private void UpdateSquad()
+        {
+            if (squadTeam == null)
+            {
+                return;
+            }
+
+            squadTeamName.text = squadTeam.teamName;
+            squadTeamName.color = Brighten(squadTeam.primaryColor);
+            squadFormation.text = "FORMATION   " + FormationLabel(squadTeam.formation);
+            squadRating.text = "OVR " + squadTeam.rating + "     STAR " + squadTeam.starPlayerName;
+
+            List<PlayerDefinition> lineup = SquadSelector.PickLineup(squadTeam, squadTeam.formation);
+            List<PlayerDefinition> bench = SquadSelector.PickBench(squadTeam, lineup, 7);
+
+            for (int i = 0; i < 11; i++)
+            {
+                squadRows[i].text = i < lineup.Count ? FormatSquadRow(i + 1, lineup[i], "STARTING XI") : "-";
+            }
+
+            for (int i = 0; i < 7; i++)
+            {
+                squadRows[11 + i].text = i < bench.Count ? FormatSquadRow(i + 1, bench[i], "BENCH") : "-";
+            }
+
+            squadHint.text = "A / D  change formation      ESC  back";
+        }
+
+        private static string FormatSquadRow(int index, PlayerDefinition player, string group)
+        {
+            return string.Format("{0,-4} {1,-18} {2,-4} OVR {3,-3} {4}", index + ".", player.playerName, player.PositionLabel, player.rating, group);
+        }
+
         private void RefreshMenu()
         {
             for (int i = 0; i < menuTexts.Length; i++)
@@ -313,6 +907,17 @@ namespace UF.Presentation
                 menuTexts[i].text = selected ? ">  " + menuLabels[i] : "   " + menuLabels[i];
                 menuTexts[i].color = selected ? Gold : SoftText;
                 menuTexts[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
+            }
+        }
+
+        private void RefreshPlayMenu()
+        {
+            for (int i = 0; i < playTexts.Length; i++)
+            {
+                bool selected = i == playIndex;
+                playTexts[i].text = selected ? ">  " + playLabels[i] : "   " + playLabels[i];
+                playTexts[i].color = selected ? Gold : SoftText;
+                playTexts[i].fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
             }
         }
 
@@ -537,6 +1142,42 @@ namespace UF.Presentation
             hint.text = "W / S  choose      ENTER  select";
         }
 
+        private void BuildPlayMenu()
+        {
+            playMenuObject = CreatePanel("PlayMenu", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero).gameObject;
+
+            RectTransform playRect = playMenuObject.GetComponent<RectTransform>();
+            playRect.offsetMin = Vector2.zero;
+            playRect.offsetMax = Vector2.zero;
+
+            Text title = CreateText("PlayTitle", playMenuObject.transform, 58, TextAnchor.MiddleCenter,
+                Gold, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -150f), new Vector2(900f, 76f));
+            title.fontStyle = FontStyle.Bold;
+            title.text = "PLAY";
+
+            Text subtitle = CreateText("PlaySubtitle", playMenuObject.transform, 22, TextAnchor.MiddleCenter,
+                SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -226f), new Vector2(700f, 32f));
+            subtitle.text = "SELECT A MODE";
+
+            playTexts = new Text[playLabels.Length];
+            for (int i = 0; i < playLabels.Length; i++)
+            {
+                playTexts[i] = CreateText("PlayItem" + i, playMenuObject.transform, 30, TextAnchor.MiddleCenter,
+                    SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, -320f - i * 62f), new Vector2(520f, 44f));
+                playTexts[i].text = playLabels[i];
+            }
+
+            Text hint = CreateText("PlayHint", playMenuObject.transform, 17, TextAnchor.MiddleCenter,
+                DimText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 50f), new Vector2(900f, 24f));
+            hint.text = "W / S  choose      ENTER  select      ESC  back";
+        }
+
         private void BuildCareerHub()
         {
             careerObject = CreatePanel("CareerHub", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
@@ -732,6 +1373,402 @@ namespace UF.Presentation
                 DimText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 50f), new Vector2(800f, 26f));
             hint.text = "ESC  back";
+        }
+
+        private void BuildSettings()
+        {
+            settingsObject = CreatePanel("Settings", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero).gameObject;
+
+            RectTransform settingsRect = settingsObject.GetComponent<RectTransform>();
+            settingsRect.offsetMin = Vector2.zero;
+            settingsRect.offsetMax = Vector2.zero;
+
+            Text title = CreateText("SettingsTitle", settingsObject.transform, 46, TextAnchor.MiddleCenter,
+                Gold, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -60f), new Vector2(900f, 60f));
+            title.fontStyle = FontStyle.Bold;
+            title.text = "SETTINGS";
+
+            settingTexts = new Text[settingLabels.Length];
+            settingValues = new Text[settingLabels.Length];
+            settingLeftButtons = new Button[settingLabels.Length];
+            settingRightButtons = new Button[settingLabels.Length];
+
+            for (int row = 0; row < settingLabels.Length; row++)
+            {
+                int settingRow = row;
+                float y = -150f - row * 54f;
+
+                settingTexts[row] = CreateText("SettingLabel" + row, settingsObject.transform, 20, TextAnchor.MiddleLeft,
+                    SoftText, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(-340f, y), new Vector2(220f, 32f));
+                settingTexts[row].text = settingLabels[row];
+
+                settingLeftButtons[row] = CreateSettingButton("SettingLeft" + row, settingsObject.transform,
+                    new Vector2(-110f, y), new Vector2(40f, 32f), "<", delegate { ChangeSetting(settingRow, -1); });
+
+                settingValues[row] = CreateText("SettingValue" + row, settingsObject.transform, 20, TextAnchor.MiddleCenter,
+                    Color.white, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(-60f, y), new Vector2(200f, 32f));
+                settingValues[row].fontStyle = FontStyle.Bold;
+
+                settingRightButtons[row] = CreateSettingButton("SettingRight" + row, settingsObject.transform,
+                    new Vector2(150f, y), new Vector2(40f, 32f), ">", delegate { ChangeSetting(settingRow, 1); });
+            }
+
+            Text hint = CreateText("SettingsHint", settingsObject.transform, 17, TextAnchor.MiddleCenter,
+                DimText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 50f), new Vector2(900f, 26f));
+            hint.text = "W / S  choose      A / D  change      ESC  back";
+        }
+
+        private Button CreateSettingButton(string name, Transform parent, Vector2 position, Vector2 size, string label, UnityAction action)
+        {
+            RectTransform rect = CreateRect(name, parent,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), position, size);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.13f, 0.24f, 0.92f);
+            image.raycastTarget = true;
+
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.interactable = true;
+            button.onClick.AddListener(action);
+
+            Text text = CreateText("Label", rect, 18, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            text.text = label;
+            text.fontStyle = FontStyle.Bold;
+            return button;
+        }
+
+        private void BuildSquad()
+        {
+            squadObject = CreatePanel("Squad", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero).gameObject;
+
+            RectTransform squadRect = squadObject.GetComponent<RectTransform>();
+            squadRect.offsetMin = Vector2.zero;
+            squadRect.offsetMax = Vector2.zero;
+
+            Text title = CreateText("SquadTitle", squadObject.transform, 42, TextAnchor.MiddleCenter,
+                Gold, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -54f), new Vector2(900f, 56f));
+            title.fontStyle = FontStyle.Bold;
+            title.text = "SQUAD MANAGEMENT";
+
+            squadTeamName = CreateText("SquadTeamName", squadObject.transform, 28, TextAnchor.MiddleLeft,
+                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(-420f, -108f), new Vector2(420f, 36f));
+            squadTeamName.fontStyle = FontStyle.Bold;
+
+            squadFormation = CreateText("SquadFormation", squadObject.transform, 19, TextAnchor.MiddleLeft,
+                SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(-420f, -146f), new Vector2(420f, 28f));
+
+            squadRating = CreateText("SquadRating", squadObject.transform, 19, TextAnchor.MiddleLeft,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(-420f, -176f), new Vector2(840f, 28f));
+
+            for (int row = 0; row < squadRows.Length; row++)
+            {
+                squadRows[row] = CreateText("SquadRow" + row, squadObject.transform, 14, TextAnchor.MiddleLeft,
+                    row < 11 ? SoftText : DimText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                    new Vector2(-420f, -214f - row * 29f), new Vector2(840f, 24f));
+            }
+
+            squadHint = CreateText("SquadHint", squadObject.transform, 17, TextAnchor.MiddleCenter,
+                DimText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 40f), new Vector2(1000f, 26f));
+            squadHint.text = "A / D  change formation      ESC  back";
+        }
+
+        private void BuildTeamSelect()
+        {
+            teamSelectObject = CreatePanel("TeamSelect", root, new Color(0.012f, 0.022f, 0.045f, 0.97f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero).gameObject;
+
+            RectTransform selectRect = teamSelectObject.GetComponent<RectTransform>();
+            selectRect.offsetMin = Vector2.zero;
+            selectRect.offsetMax = Vector2.zero;
+
+            Text title = CreateText("TeamSelectTitle", teamSelectObject.transform, 64, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -150f), new Vector2(900f, 80f));
+            title.fontStyle = FontStyle.Bold;
+            title.text = "ULTIMATE FOOTBALL";
+
+            teamSelectSubtitle = CreateText("TeamSelectSubtitle", teamSelectObject.transform, 24, TextAnchor.MiddleCenter,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -218f), new Vector2(600f, 36f));
+            teamSelectSubtitle.text = "SELECT YOUR TEAM";
+
+            teamSelectUserValue = CreateTeamRow("YourTeam", teamSelectObject.transform, -300f, "YOUR TEAM", out _);
+            teamSelectUserDetail = CreateDetail("YourTeamDetail", teamSelectObject.transform, -340f);
+            teamSelectOpponentValue = CreateTeamRow("Opponent", teamSelectObject.transform, -450f, "OPPONENT", out teamSelectOpponentLabel);
+            teamSelectOpponentDetail = CreateDetail("OpponentDetail", teamSelectObject.transform, -490f);
+
+            Text difficultyLabel = CreateText("DifficultyLabel", teamSelectObject.transform, 22, TextAnchor.MiddleRight,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f),
+                new Vector2(-300f, -600f), new Vector2(220f, 32f));
+            difficultyLabel.text = "DIFFICULTY";
+
+            teamSelectDifficulty = CreateText("TeamSelectDifficulty", teamSelectObject.transform, 30, TextAnchor.MiddleLeft,
+                new Color(1f, 0.84f, 0.3f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(-260f, -600f), new Vector2(360f, 36f));
+            teamSelectDifficulty.fontStyle = FontStyle.Bold;
+
+            teamSelectHint = CreateText("TeamSelectHint", teamSelectObject.transform, 19, TextAnchor.MiddleCenter,
+                new Color(0.8f, 0.88f, 0.98f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 92f), new Vector2(1200f, 34f));
+            teamSelectHint.text = "A / D  choose team      W / S  choose opponent      Q / E  difficulty      ENTER  kick off";
+
+            Text hint2 = CreateText("TeamSelectHint2", teamSelectObject.transform, 17, TextAnchor.MiddleCenter,
+                new Color(0.55f, 0.65f, 0.8f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 56f), new Vector2(900f, 28f));
+            hint2.text = "Tip: pick a rival with a different rating for a closer match";
+        }
+
+        private void BuildLobby()
+        {
+            lobbyObject = CreatePanel("OnlineLobby", root, new Color(0.006f, 0.014f, 0.03f, 0.98f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero).gameObject;
+
+            RectTransform lobbyRect = lobbyObject.GetComponent<RectTransform>();
+            lobbyRect.offsetMin = Vector2.zero;
+            lobbyRect.offsetMax = Vector2.zero;
+
+            Text title = CreateText("LobbyTitle", lobbyObject.transform, 52, TextAnchor.MiddleCenter,
+                Gold, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -54f), new Vector2(900f, 64f));
+            title.fontStyle = FontStyle.Bold;
+            title.text = "ONLINE LOBBY";
+
+            lobbyStatus = CreateText("LobbyStatus", lobbyObject.transform, 20, TextAnchor.MiddleCenter,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -104f), new Vector2(820f, 28f));
+            lobbyStatus.text = "SERVER OFFLINE";
+
+            Text endpointLabel = CreateText("EndpointLabel", lobbyObject.transform, 17, TextAnchor.MiddleLeft,
+                DimText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(-330f, -156f), new Vector2(140f, 26f));
+            endpointLabel.text = "SERVER";
+
+            lobbyAddressInput = CreateLobbyInput("EndpointInput", lobbyObject.transform,
+                new Vector2(20f, -156f), new Vector2(320f, 32f), "127.0.0.1:7777");
+
+            lobbyConnectButton = CreateLobbyButton("ConnectButton", lobbyObject.transform,
+                new Vector2(0f, -202f), new Vector2(220f, 34f), "CONNECT", delegate
+                {
+                    LobbyConnectRequested?.Invoke(lobbyAddressInput.text);
+                }, out _);
+
+            Text roomLabel = CreateText("RoomCodeLabel", lobbyObject.transform, 17, TextAnchor.MiddleLeft,
+                DimText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(-330f, -264f), new Vector2(160f, 26f));
+            roomLabel.text = "ROOM CODE";
+
+            lobbyRoomInput = CreateLobbyInput("RoomCodeInput", lobbyObject.transform,
+                new Vector2(20f, -264f), new Vector2(320f, 32f), string.Empty);
+            lobbyRoomInput.characterLimit = 8;
+            lobbyRoomInput.contentType = InputField.ContentType.Alphanumeric;
+
+            lobbyCreateButton = CreateLobbyButton("CreateRoomButton", lobbyObject.transform,
+                new Vector2(-180f, -322f), new Vector2(300f, 38f), "CREATE ROOM", delegate
+                {
+                    LobbyCreateRequested?.Invoke();
+                }, out _);
+
+            lobbyJoinButton = CreateLobbyButton("JoinRoomButton", lobbyObject.transform,
+                new Vector2(180f, -322f), new Vector2(300f, 38f), "JOIN ROOM", delegate
+                {
+                    LobbyJoinRequested?.Invoke(lobbyRoomInput.text);
+                }, out _);
+
+            lobbyRoomTitle = CreateText("LobbyRoomTitle", lobbyObject.transform, 24, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -390f), new Vector2(700f, 32f));
+            lobbyRoomTitle.text = "ROOM: -";
+
+            lobbyPlayers = CreateText("LobbyPlayers", lobbyObject.transform, 18, TextAnchor.UpperLeft,
+                SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(-300f, -432f), new Vector2(600f, 150f));
+            lobbyPlayers.text = "Create a room or enter a room code.";
+
+            lobbyReadyButton = CreateLobbyButton("ReadyButton", lobbyObject.transform,
+                new Vector2(-180f, -610f), new Vector2(300f, 38f), "READY", delegate
+                {
+                    LobbyReadyToggled?.Invoke();
+                }, out lobbyReadyLabel);
+
+            lobbyStartButton = CreateLobbyButton("StartMatchButton", lobbyObject.transform,
+                new Vector2(180f, -610f), new Vector2(300f, 38f), "START MATCH", delegate
+                {
+                    LobbyStartRequested?.Invoke();
+                }, out _);
+
+            lobbyLeaveButton = CreateLobbyButton("LeaveLobbyButton", lobbyObject.transform,
+                new Vector2(0f, -668f), new Vector2(260f, 34f), "LEAVE LOBBY", delegate
+                {
+                    LobbyLeaveRequested?.Invoke();
+                }, out _);
+
+            Text hint = CreateText("LobbyHint", lobbyObject.transform, 16, TextAnchor.MiddleCenter,
+                DimText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 40f), new Vector2(1000f, 26f));
+            hint.text = "Host creates a room, shares the code, and starts when everyone is ready.";
+        }
+
+        private InputField CreateLobbyInput(string name, Transform parent, Vector2 position, Vector2 size, string value)
+        {
+            RectTransform rect = CreateRect(name, parent,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), position, size);
+
+            Image background = rect.gameObject.AddComponent<Image>();
+            background.color = new Color(0.05f, 0.11f, 0.2f, 0.95f);
+            background.raycastTarget = true;
+
+            InputField input = rect.gameObject.AddComponent<InputField>();
+            Text text = CreateText("Text", rect, 18, TextAnchor.MiddleLeft,
+                Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(12f, 0f), new Vector2(-24f, 0f));
+            input.textComponent = text;
+            input.text = value ?? string.Empty;
+            return input;
+        }
+
+        private Button CreateLobbyButton(string name, Transform parent, Vector2 position, Vector2 size,
+            string label, UnityAction action, out Text labelText)
+        {
+            RectTransform rect = CreateRect(name, parent,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), position, size);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.color = new Color(0.06f, 0.13f, 0.24f, 0.94f);
+            image.raycastTarget = true;
+
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.interactable = true;
+            button.onClick.AddListener(action);
+
+            labelText = CreateText("Label", rect, 18, TextAnchor.MiddleCenter,
+                Color.white, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            labelText.text = label;
+            labelText.fontStyle = FontStyle.Bold;
+            return button;
+        }
+
+        private Text CreateTeamRow(string name, Transform parent, float y, string label, out Text labelText)
+        {
+            labelText = CreateText(name + "Label", parent, 22, TextAnchor.MiddleRight,
+                new Color(0.62f, 0.76f, 0.95f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f),
+                new Vector2(-300f, y), new Vector2(220f, 32f));
+            labelText.text = label;
+
+            Text value = CreateText(name + "Value", parent, 30, TextAnchor.MiddleLeft,
+                Color.white, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(-260f, y), new Vector2(520f, 36f));
+            value.fontStyle = FontStyle.Bold;
+            return value;
+        }
+
+        private Text CreateDetail(string name, Transform parent, float y)
+        {
+            return CreateText(name, parent, 16, TextAnchor.MiddleLeft,
+                new Color(0.55f, 0.66f, 0.82f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(-260f, y), new Vector2(560f, 26f));
+        }
+
+        public Text GetMenuItem(int index)
+        {
+            return menuTexts != null && index >= 0 && index < menuTexts.Length ? menuTexts[index] : null;
+        }
+
+        public Text GetPlayItem(int index)
+        {
+            return playTexts != null && index >= 0 && index < playTexts.Length ? playTexts[index] : null;
+        }
+
+        public Text GetSettingLabel(int row)
+        {
+            return settingTexts != null && row >= 0 && row < settingTexts.Length ? settingTexts[row] : null;
+        }
+
+        public Text GetSettingValue(int row)
+        {
+            return settingValues != null && row >= 0 && row < settingValues.Length ? settingValues[row] : null;
+        }
+
+        public Button GetSettingButton(int row, bool left)
+        {
+            Button[] buttons = left ? settingLeftButtons : settingRightButtons;
+            return buttons != null && row >= 0 && row < buttons.Length ? buttons[row] : null;
+        }
+
+        public Text GetSquadRow(int index)
+        {
+            return index >= 0 && index < squadRows.Length ? squadRows[index] : null;
+        }
+
+        private static string DifficultyLabel(Difficulty difficulty)
+        {
+            switch (difficulty)
+            {
+                case Difficulty.Amateur:
+                    return "Amateur";
+                case Difficulty.SemiPro:
+                    return "Semi-Pro";
+                case Difficulty.Professional:
+                    return "Professional";
+                case Difficulty.WorldClass:
+                    return "World Class";
+                case Difficulty.Legend:
+                    return "Legend";
+                default:
+                    return difficulty.ToString();
+            }
+        }
+
+        private static string OneVsOneDifficultyLabel(OneVsOneDifficulty difficulty)
+        {
+            switch (difficulty)
+            {
+                case OneVsOneDifficulty.Easy:
+                    return "Easy";
+                case OneVsOneDifficulty.Hard:
+                    return "Hard";
+                default:
+                    return "Medium";
+            }
+        }
+
+        private static string FormationLabel(FormationId formation)
+        {
+            switch (formation)
+            {
+                case FormationId.F442:
+                    return "4-4-2";
+                case FormationId.F4231:
+                    return "4-2-3-1";
+                case FormationId.F352:
+                    return "3-5-2";
+                case FormationId.F4141:
+                    return "4-1-4-1";
+                default:
+                    return "4-3-3";
+            }
+        }
+
+        private static Color Brighten(Color color)
+        {
+            return Color.Lerp(color, Color.white, 0.35f);
         }
 
         private RectTransform CreateRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPosition, Vector2 sizeDelta)

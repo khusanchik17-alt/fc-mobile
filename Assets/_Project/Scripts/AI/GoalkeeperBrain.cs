@@ -42,7 +42,7 @@ namespace UF.AI
             {
                 Vector3 toSave = savePoint - goalkeeper.Position;
                 toSave.y = 0f;
-                goalkeeper.MoveTowards(savePoint, true, deltaTime);
+                goalkeeper.MoveTowards(savePoint, true, deltaTime, match.AiSpeedScale(goalkeeper.TeamIndex));
 
                 if (!goalkeeper.Animator.IsBusy)
                 {
@@ -59,7 +59,7 @@ namespace UF.AI
 
             if (ballInBox && match.BallOwner == null && ballSpeed < 7f && ballDistance < 10f)
             {
-                goalkeeper.MoveTowards(ball, true, deltaTime);
+                goalkeeper.MoveTowards(ball, true, deltaTime, match.AiSpeedScale(goalkeeper.TeamIndex));
                 return;
             }
 
@@ -75,7 +75,7 @@ namespace UF.AI
             target.z = Mathf.Clamp(target.z, -MaxLateral, MaxLateral);
             target.x = ownGoal.x + inward * depth;
 
-            goalkeeper.MoveTowards(target, false, deltaTime);
+            goalkeeper.MoveTowards(target, false, deltaTime, match.AiSpeedScale(goalkeeper.TeamIndex));
 
             if (distanceToGoal < 22f)
             {

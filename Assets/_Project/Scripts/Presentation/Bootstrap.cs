@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using UF.Audio;
 using UF.Core;
 using UF.Data;
 using UF.Match;
+using UF.Network;
 using UF.Rendering;
 using UF.Simulation;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace UF.Presentation
 {
@@ -14,6 +17,8 @@ namespace UF.Presentation
     /// </summary>
     public sealed class Bootstrap : MonoBehaviour
     {
+        private const string DefaultOnlineEndpoint = "127.0.0.1:7777";
+
         private enum AppState
         {
             MainMenu,
@@ -24,7 +29,7 @@ namespace UF.Presentation
 
         private int userTeamIndex;
         private int opponentTeamIndex = 1;
-        private Difficulty difficulty = Difficulty.Professional;
+        private MatchSettings settings = new MatchSettings();
         private bool selectOpponent = true;
         private GameMode pendingMode;
         private GameMode currentMode;
@@ -36,7 +41,9 @@ namespace UF.Presentation
         private MatchInput matchInput;
         private MatchHud hud;
         private FrontEndHud frontEnd;
+        private AudioDirector audio;
         private GameObject stadium;
+        private OnlineMatchCoordinator online;
 
         private TeamDefinition currentHome;
         private TeamDefinition currentAway;
@@ -48,6 +55,8 @@ namespace UF.Presentation
         private string resultScore;
         private string resultDetail;
         private bool resultSuccess;
+        private float replayDelay;
+        private Vector3 replayFocus;
 
         private CareerSave career;
         private TournamentState tournament;
@@ -55,13 +64,16 @@ namespace UF.Presentation
         private void Awake()
         {
             Application.targetFrameRate = 60;
+            GraphicsQuality.Apply(settings);
 
             // Touching the library here builds every runtime material up front.
             MaterialLibrary.Instance.CreateLit(Color.white, 0.1f);
 
             CreateCamera();
+            CreateEventSystem();
             CreateHud();
             CreateInput();
+            CreateAudio();
             CreateFrontEnd();
             ShowMainMenu();
         }
@@ -75,6 +87,8 @@ namespace UF.Presentation
                     break;
                 case AppState.Match:
                     HandleMatchInput();
+                    TickReplay();
+                    TickOnlineMatch();
                     break;
             }
         }
@@ -85,11 +99,15 @@ namespace UF.Presentation
             paused = false;
             resultPending = false;
             Time.timeScale = 1f;
+            if (online != null)
+            {
+                online.Shutdown();
+            }
+
             DestroyMatchObjects();
 
             if (hud != null)
             {
-                hud.HideTeamSelect();
                 hud.SetMatchVisible(false);
                 hud.ShowPause(false);
             }
@@ -100,11 +118,23 @@ namespace UF.Presentation
                     DescribeCareer(SaveSystem.LoadCareer()),
                     DescribeTournament(SaveSystem.LoadTournament()));
             }
+
+            if (audio != null)
+            {
+                audio.PlayMenuMusic();
+            }
         }
 
         private void OpenQuickMatch()
         {
             pendingMode = GameMode.QuickMatch;
+            selectOpponent = true;
+            BeginTeamSelect();
+        }
+
+        private void OpenOneVsOne()
+        {
+            pendingMode = GameMode.OneVsOne;
             selectOpponent = true;
             BeginTeamSelect();
         }
@@ -122,6 +152,209 @@ namespace UF.Presentation
 
             career = save;
             ShowCareerHub();
+        }
+
+        private void OpenOnline()
+        {
+            state = AppState.PostMatch;
+            resultPending = false;
+            EnsureOnlineCoordinator();
+            frontEnd.ShowLobby(DefaultOnlineEndpoint, OnlineStatusText());
+            RefreshOnlineLobby();
+        }
+
+        private void EnsureOnlineCoordinator()
+        {
+            if (online != null)
+            {
+                return;
+            }
+
+            online = new OnlineMatchCoordinator();
+            online.StatusChanged += delegate(string status)
+            {
+                if (frontEnd != null)
+                {
+                    frontEnd.SetLobbyStatus(status);
+                }
+            };
+            online.RoomStateChanged += delegate(RoomState state) { RefreshOnlineLobby(); };
+            online.MatchStarted += StartOnlineMatch;
+            online.ConnectionChanged += delegate(NetworkConnectionState state) { RefreshOnlineLobby(); };
+        }
+
+        private string OnlineStatusText()
+        {
+            if (online == null)
+            {
+                return "SERVER OFFLINE";
+            }
+
+            if (online.RoomState.HasValue)
+            {
+                return "ROOM " + online.RoomState.Value.Room.RoomId + "   PING " + online.PingMs + " ms";
+            }
+
+            if (online.State == NetworkConnectionState.Connected)
+            {
+                return "CONNECTED   PING " + online.PingMs + " ms";
+            }
+
+            if (online.State == NetworkConnectionState.Connecting)
+            {
+                return "CONNECTING...";
+            }
+
+            if (online.State == NetworkConnectionState.Disconnected)
+            {
+                return "CONNECTION LOST";
+            }
+
+            return "SERVER OFFLINE";
+        }
+
+        private void RefreshOnlineLobby()
+        {
+            if (frontEnd == null || online == null)
+            {
+                return;
+            }
+
+            if (online.RoomState.HasValue)
+            {
+                frontEnd.SetLobbyRoom(online.RoomState.Value, online.IsHost, online.IsReady);
+            }
+
+            frontEnd.SetLobbyStatus(OnlineStatusText());
+        }
+
+        private void OnLobbyConnectRequested(string endpoint)
+        {
+            EnsureOnlineCoordinator();
+            string address;
+            int port;
+            if (!TryParseEndpoint(endpoint, out address, out port))
+            {
+                frontEnd.SetLobbyStatus("INVALID SERVER ADDRESS");
+                return;
+            }
+
+            if (!online.Join(address, port, "PLAYER", null))
+            {
+                frontEnd.SetLobbyStatus("CONNECT FAILED");
+            }
+        }
+
+        private void OnLobbyCreateRequested()
+        {
+            EnsureOnlineCoordinator();
+            string address;
+            int port;
+            if (!TryParseEndpoint(frontEnd.LobbyAddressText, out address, out port))
+            {
+                frontEnd.SetLobbyStatus("INVALID SERVER ADDRESS");
+                return;
+            }
+
+            if (!online.StartHost(port, "HOST", 4))
+            {
+                frontEnd.SetLobbyStatus("SERVER START FAILED - PORT IN USE");
+                return;
+            }
+
+            RefreshOnlineLobby();
+        }
+
+        private void OnLobbyJoinRequested(string roomCode)
+        {
+            EnsureOnlineCoordinator();
+            string roomId = (roomCode ?? string.Empty).Trim().ToUpperInvariant();
+            if (roomId.Length == 0)
+            {
+                frontEnd.SetLobbyStatus("ENTER A ROOM CODE");
+                return;
+            }
+
+            if (online.IsConnected)
+            {
+                online.JoinRoom(roomId);
+                return;
+            }
+
+            string address;
+            int port;
+            if (!TryParseEndpoint(frontEnd.LobbyAddressText, out address, out port))
+            {
+                frontEnd.SetLobbyStatus("INVALID SERVER ADDRESS");
+                return;
+            }
+
+            if (!online.Join(address, port, "PLAYER", roomId))
+            {
+                frontEnd.SetLobbyStatus("CONNECT FAILED");
+            }
+        }
+
+        private void OnLobbyReadyToggled()
+        {
+            if (online == null || !online.RoomState.HasValue)
+            {
+                return;
+            }
+
+            online.SetReady(!online.IsReady);
+            RefreshOnlineLobby();
+        }
+
+        private void OnLobbyStartRequested()
+        {
+            if (online == null)
+            {
+                return;
+            }
+
+            if (!online.CanStartMatch)
+            {
+                frontEnd.SetLobbyStatus("WAITING FOR ALL PLAYERS TO BE READY");
+                return;
+            }
+
+            online.StartMatch();
+        }
+
+        private void OnLobbyLeaveRequested()
+        {
+            if (online != null)
+            {
+                online.Leave();
+            }
+
+            ShowMainMenu();
+        }
+
+        private static bool TryParseEndpoint(string text, out string address, out int port)
+        {
+            address = "127.0.0.1";
+            port = 7777;
+            if (string.IsNullOrEmpty(text))
+            {
+                return true;
+            }
+
+            string[] parts = text.Split(':');
+            if (parts.Length == 1)
+            {
+                address = parts[0].Trim();
+                return address.Length > 0;
+            }
+
+            if (parts.Length < 2)
+            {
+                return false;
+            }
+
+            address = parts[0].Trim();
+            return address.Length > 0 && int.TryParse(parts[parts.Length - 1], out port);
         }
 
         private void OpenTournament()
@@ -143,12 +376,14 @@ namespace UF.Presentation
         {
             state = AppState.TeamSelect;
             hud.SetMatchVisible(false);
-            hud.ShowTeamSelect(selectOpponent);
             frontEnd.HideAll();
-            hud.UpdateTeamSelect(
+            bool oneVsOne = pendingMode == GameMode.OneVsOne;
+            frontEnd.ShowTeamSelect(selectOpponent, oneVsOne);
+            frontEnd.UpdateTeamSelect(
                 TeamCatalog.Get(userTeamIndex),
                 TeamCatalog.Get(selectOpponent ? opponentTeamIndex : userTeamIndex),
-                difficulty);
+                settings.difficulty,
+                settings.oneVsOneDifficulty);
         }
 
         private void HandleTeamSelect()
@@ -190,22 +425,37 @@ namespace UF.Presentation
 
             if (Input.GetKeyDown(KeyCode.Q))
             {
-                difficulty = (Difficulty)(((int)difficulty + 4) % 5);
+                if (pendingMode == GameMode.OneVsOne)
+                {
+                    settings.oneVsOneDifficulty = (OneVsOneDifficulty)(((int)settings.oneVsOneDifficulty + 2) % 3);
+                }
+                else
+                {
+                    settings.difficulty = (Difficulty)(((int)settings.difficulty + 4) % 5);
+                }
                 changed = true;
             }
 
             if (Input.GetKeyDown(KeyCode.E))
             {
-                difficulty = (Difficulty)(((int)difficulty + 1) % 5);
+                if (pendingMode == GameMode.OneVsOne)
+                {
+                    settings.oneVsOneDifficulty = (OneVsOneDifficulty)(((int)settings.oneVsOneDifficulty + 1) % 3);
+                }
+                else
+                {
+                    settings.difficulty = (Difficulty)(((int)settings.difficulty + 1) % 5);
+                }
                 changed = true;
             }
 
             if (changed)
             {
-                hud.UpdateTeamSelect(
+                frontEnd.UpdateTeamSelect(
                     TeamCatalog.Get(userTeamIndex),
                     TeamCatalog.Get(selectOpponent ? opponentTeamIndex : userTeamIndex),
-                    difficulty);
+                settings.difficulty,
+                settings.oneVsOneDifficulty);
             }
 
             if (Input.GetKeyDown(KeyCode.Escape))
@@ -234,15 +484,19 @@ namespace UF.Presentation
                     StartMatch(user, TeamCatalog.Get(opponentTeamIndex), 0, true, GameMode.QuickMatch);
                     break;
 
+                case GameMode.OneVsOne:
+                    StartMatch(user, TeamCatalog.Get(opponentTeamIndex), 0, true, GameMode.OneVsOne);
+                    break;
+
                 case GameMode.Career:
-                    career = CareerSave.CreateNew(user.id, 1, (int)difficulty);
+                    career = CareerSave.CreateNew(user.id, 1, (int)settings.difficulty);
                     SaveSystem.SaveCareer(career);
                     ShowCareerHub();
                     break;
 
                 case GameMode.Tournament:
                     int seed = UnityEngine.Random.Range(1, int.MaxValue);
-                    tournament = TournamentState.CreateNew(user.id, seed, (int)difficulty);
+                    tournament = TournamentState.CreateNew(user.id, seed, (int)settings.difficulty);
                     SimulateTournamentAiTies(tournament, TournamentStage.QuarterFinal, new System.Random(seed));
                     SaveSystem.SaveTournament(tournament);
                     ShowTournamentHub();
@@ -253,7 +507,6 @@ namespace UF.Presentation
         private void ShowCareerHub()
         {
             state = AppState.MainMenu;
-            hud.HideTeamSelect();
             hud.SetMatchVisible(false);
             frontEnd.ShowCareerHub(career);
         }
@@ -261,7 +514,6 @@ namespace UF.Presentation
         private void ShowTournamentHub()
         {
             state = AppState.MainMenu;
-            hud.HideTeamSelect();
             hud.SetMatchVisible(false);
             frontEnd.ShowTournamentHub(tournament);
         }
@@ -290,7 +542,7 @@ namespace UF.Presentation
             }
 
             int userIndex = fixture.homeId == career.playerTeamId ? 0 : 1;
-            difficulty = (Difficulty)Mathf.Clamp(career.difficulty, 0, 4);
+            settings.difficulty = (Difficulty)Mathf.Clamp(career.difficulty, 0, 4);
             StartMatch(home, away, userIndex, true, GameMode.Career);
         }
 
@@ -324,7 +576,7 @@ namespace UF.Presentation
             }
 
             int userIndex = tie.homeId == tournament.playerTeamId ? 0 : 1;
-            difficulty = (Difficulty)Mathf.Clamp(tournament.difficulty, 0, 4);
+            settings.difficulty = (Difficulty)Mathf.Clamp(tournament.difficulty, 0, 4);
             StartMatch(home, away, userIndex, false, GameMode.Tournament);
         }
 
@@ -334,9 +586,10 @@ namespace UF.Presentation
             currentHome = home;
             currentAway = away;
             currentUserTeamIndex = userTeamIndex;
+            GraphicsQuality.Apply(settings);
             DestroyMatchObjects();
 
-            stadium = StadiumBuilder.Build(home, away);
+            stadium = StadiumBuilder.Build(home, away, settings.nightMatch, settings.qualityTier);
             ball = CreateBall();
 
             GameObject engineObject = new GameObject("MatchEngine");
@@ -347,24 +600,37 @@ namespace UF.Presentation
                 Home = home,
                 Away = away,
                 UserTeamIndex = userTeamIndex,
-                Settings = new MatchSettings { difficulty = difficulty, realMinutes = 6f },
-                Mode = MatchMode.FullMatch,
+                Settings = settings,
+                Mode = mode == GameMode.OneVsOne ? MatchMode.OneVsOne : MatchMode.FullMatch,
                 StadiumName = home.stadiumName,
                 AllowDraws = allowDraws
             };
 
             engine.Initialize(config, ball);
+            if (audio != null)
+            {
+                audio.BindMatch(engine);
+            }
+
             matchCamera.Bind(engine);
             matchInput.Bind(engine);
-            hud.Bind(engine);
+            hud.Bind(engine, matchInput);
+            hud.SetRematchAvailable(mode == GameMode.QuickMatch || mode == GameMode.OneVsOne);
             engine.MatchFinished += OnMatchFinished;
+            engine.GoalScored += OnGoalScoredForReplay;
+            replayDelay = 0f;
+            replayFocus = Vector3.zero;
 
             hud.SetMatchVisible(true);
-            hud.SetFullTimeHint(mode == GameMode.QuickMatch
+            hud.SetFullTimeHint(mode == GameMode.QuickMatch || mode == GameMode.OneVsOne
                 ? "Press R to play again   |   ESC for menu"
                 : "Press ENTER to continue");
 
             engine.StartMatch();
+            if (audio != null)
+            {
+                audio.PlayMatchStart();
+            }
 
             Time.timeScale = 1f;
             paused = false;
@@ -372,18 +638,153 @@ namespace UF.Presentation
             hud.ShowPause(false);
             state = AppState.Match;
             frontEnd.HideAll();
-            hud.HideTeamSelect();
+        }
+
+        private void StartOnlineMatch(RoomState roomState)
+        {
+            if (online == null)
+            {
+                ShowMainMenu();
+                return;
+            }
+
+            currentMode = GameMode.Online;
+            currentHome = TeamCatalog.Get(0);
+            currentAway = TeamCatalog.Get(1);
+            int localTeamIndex = online.IsHost ? 0 : 1;
+            int localClientId = online.IsHost ? 1 : online.ClientId;
+            for (int i = 0; i < roomState.Players.Length; i++)
+            {
+                if (roomState.Players[i].ClientId == localClientId)
+                {
+                    localTeamIndex = roomState.Players[i].TeamIndex;
+                    break;
+                }
+            }
+
+            currentUserTeamIndex = localTeamIndex;
+            GraphicsQuality.Apply(settings);
+            DestroyMatchObjects();
+
+            stadium = StadiumBuilder.Build(currentHome, currentAway, settings.nightMatch, settings.qualityTier);
+            ball = CreateBall();
+
+            GameObject engineObject = new GameObject("MatchEngine");
+            engine = engineObject.AddComponent<MatchEngine>();
+
+            MatchConfig config = new MatchConfig
+            {
+                Home = currentHome,
+                Away = currentAway,
+                UserTeamIndex = currentUserTeamIndex,
+                Settings = settings,
+                Mode = MatchMode.FullMatch,
+                StadiumName = currentHome.stadiumName,
+                AllowDraws = true
+            };
+
+            engine.Initialize(config, ball);
+            engine.SetNetworkSimulated(true);
+            if (audio != null)
+            {
+                audio.BindMatch(engine);
+            }
+
+            matchCamera.Bind(engine);
+            matchInput.Bind(engine);
+            hud.Bind(engine, matchInput);
+            hud.SetRematchAvailable(false);
+            engine.MatchFinished += OnMatchFinished;
+            engine.GoalScored += OnGoalScoredForReplay;
+            replayDelay = 0f;
+            replayFocus = Vector3.zero;
+
+            hud.SetMatchVisible(true);
+            hud.SetFullTimeHint("Press ESC to leave the online match");
+
+            if (online.IsHost)
+            {
+                online.AttachMatchServer(engine, ball);
+            }
+            else
+            {
+                engine.StartMatch();
+                online.AttachMatchClient(engine);
+                matchInput.BindNetwork(delegate(NetworkAction action)
+                {
+                    online.SendInput(matchInput.NetworkMovement, matchInput.NetworkSprint, action);
+                });
+            }
+
+            if (audio != null)
+            {
+                audio.PlayMatchStart();
+            }
+
+            Time.timeScale = 1f;
+            paused = false;
+            resultPending = false;
+            hud.ShowPause(false);
+            state = AppState.Match;
+            frontEnd.HideAll();
+        }
+
+        private void TickOnlineMatch()
+        {
+            if (currentMode != GameMode.Online || online == null)
+            {
+                return;
+            }
+
+            online.Tick(Time.deltaTime);
+            if (!online.IsHost && matchInput != null)
+            {
+                online.SendInput(matchInput.NetworkMovement, matchInput.NetworkSprint, NetworkAction.None);
+            }
+        }
+
+        private void TickReplay()
+        {
+            if (replayDelay <= 0f || matchCamera == null)
+            {
+                return;
+            }
+
+            replayDelay -= Time.deltaTime;
+            if (replayDelay <= 0f)
+            {
+                matchCamera.BeginReplay(replayFocus, 1.8f);
+            }
+        }
+
+        private void OnGoalScoredForReplay(int teamIndex, PlayerAgent scorer, bool ownGoal)
+        {
+            replayFocus = scorer != null
+                ? scorer.Position
+                : new Vector3((teamIndex == 0 ? 1f : -1f) * GameConstants.HalfLength, 0.6f, 0f);
+            replayDelay = 1.5f;
         }
 
         private void HandleMatchInput()
         {
+            if (currentMode == GameMode.Online && Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (online != null)
+                {
+                    online.Leave();
+                }
+
+                ShowMainMenu();
+                return;
+            }
+
             if (engine != null && engine.Phase == MatchPhase.FullTime)
             {
-                if (currentMode == GameMode.QuickMatch)
+                if (currentMode == GameMode.QuickMatch || currentMode == GameMode.OneVsOne)
                 {
                     if (Input.GetKeyDown(KeyCode.R) && currentHome != null && currentAway != null)
                     {
-                        StartMatch(currentHome, currentAway, currentUserTeamIndex, true, GameMode.QuickMatch);
+                        StartMatch(currentHome, currentAway, currentUserTeamIndex, true, currentMode);
                         return;
                     }
 
@@ -423,7 +824,6 @@ namespace UF.Presentation
             resultPending = false;
             DestroyMatchObjects();
             hud.SetMatchVisible(false);
-            hud.HideTeamSelect();
             state = AppState.PostMatch;
             frontEnd.ShowResult(resultTitle, resultScore, resultDetail, resultSuccess, "Press ENTER to continue");
         }
@@ -446,7 +846,7 @@ namespace UF.Presentation
 
         private void OnMatchFinished()
         {
-            if (currentMode == GameMode.QuickMatch)
+            if (currentMode == GameMode.QuickMatch || currentMode == GameMode.OneVsOne)
             {
                 hud.SetFullTimeHint("Press R to play again   |   ESC for menu");
                 return;
@@ -791,14 +1191,69 @@ namespace UF.Presentation
             matchInput.enabled = !paused;
         }
 
+        private void RequestRematch()
+        {
+            if (state != AppState.Match || engine == null || engine.Phase != MatchPhase.FullTime ||
+                currentHome == null || currentAway == null ||
+                (currentMode != GameMode.QuickMatch && currentMode != GameMode.OneVsOne))
+            {
+                return;
+            }
+
+            StartMatch(currentHome, currentAway, currentUserTeamIndex, true, currentMode);
+        }
+
+        private void ApplySettings(MatchSettings updatedSettings)
+        {
+            settings = updatedSettings;
+            GraphicsQuality.Apply(settings);
+            if (audio != null)
+            {
+                audio.ApplySettings(settings);
+            }
+
+            if (matchCamera != null)
+            {
+                matchCamera.ApplyQuality(settings.qualityTier);
+            }
+        }
+
+        private void OpenPlayMenu()
+        {
+            state = AppState.MainMenu;
+            hud.SetMatchVisible(false);
+            frontEnd.ShowPlayMenu();
+        }
+
+        private void OpenSquad()
+        {
+            state = AppState.MainMenu;
+            hud.SetMatchVisible(false);
+            frontEnd.ShowSquad(TeamCatalog.Get(userTeamIndex));
+        }
+
+        private void OpenSettings()
+        {
+            state = AppState.MainMenu;
+            hud.SetMatchVisible(false);
+            frontEnd.ShowSettings(settings);
+        }
+
+        private void CreateEventSystem()
+        {
+            GameObject eventSystemObject = new GameObject("EventSystem");
+            eventSystemObject.AddComponent<EventSystem>();
+            eventSystemObject.AddComponent<StandaloneInputModule>();
+        }
+
         private void CreateCamera()
         {
             GameObject cameraObject = new GameObject("MatchCamera");
             cameraObject.tag = "MainCamera";
+            Camera camera = cameraObject.AddComponent<Camera>();
             matchCamera = cameraObject.AddComponent<MatchCamera>();
             cameraObject.AddComponent<AudioListener>();
 
-            Camera camera = cameraObject.GetComponent<Camera>();
             camera.transform.position = new Vector3(0f, 23.5f, -45f);
             camera.transform.LookAt(new Vector3(0f, 0.7f, 0f));
         }
@@ -807,6 +1262,10 @@ namespace UF.Presentation
         {
             GameObject hudObject = new GameObject("MatchHud");
             hud = hudObject.AddComponent<MatchHud>();
+            hud.PauseRequested += TogglePause;
+            hud.ResumeRequested += TogglePause;
+            hud.RematchRequested += RequestRematch;
+            hud.MenuRequested += ShowMainMenu;
         }
 
         private void CreateInput()
@@ -815,14 +1274,27 @@ namespace UF.Presentation
             matchInput = inputObject.AddComponent<MatchInput>();
         }
 
+        private void CreateAudio()
+        {
+            GameObject audioObject = new GameObject("AudioDirector");
+            audio = audioObject.AddComponent<AudioDirector>();
+            audio.ApplySettings(settings);
+        }
+
         private void CreateFrontEnd()
         {
             GameObject frontEndObject = new GameObject("FrontEndHud");
             frontEnd = frontEndObject.AddComponent<FrontEndHud>();
 
+            frontEnd.PlaySelected += OpenPlayMenu;
+            frontEnd.SettingsChanged += ApplySettings;
+            frontEnd.SquadSelected += OpenSquad;
+            frontEnd.SettingsSelected += OpenSettings;
             frontEnd.QuickMatchSelected += OpenQuickMatch;
+            frontEnd.OneVsOneSelected += OpenOneVsOne;
             frontEnd.CareerSelected += OpenCareer;
             frontEnd.TournamentSelected += OpenTournament;
+            frontEnd.OnlineSelected += OpenOnline;
             frontEnd.QuitSelected += Application.Quit;
             frontEnd.PlayCareerMatch += StartCareerMatch;
             frontEnd.SimulateCareerMatch += SimulateCareerMatch;
@@ -830,16 +1302,41 @@ namespace UF.Presentation
             frontEnd.PlayTournamentMatch += StartTournamentMatch;
             frontEnd.BackToMenu += ShowMainMenu;
             frontEnd.ContinueFromResult += ContinueFromResult;
+            frontEnd.LobbyConnectRequested += OnLobbyConnectRequested;
+            frontEnd.LobbyCreateRequested += OnLobbyCreateRequested;
+            frontEnd.LobbyJoinRequested += OnLobbyJoinRequested;
+            frontEnd.LobbyReadyToggled += OnLobbyReadyToggled;
+            frontEnd.LobbyStartRequested += OnLobbyStartRequested;
+            frontEnd.LobbyLeaveRequested += OnLobbyLeaveRequested;
         }
 
         private void DestroyMatchObjects()
         {
+            if (audio != null)
+            {
+                audio.Unbind();
+            }
+
             if (engine != null)
             {
                 engine.MatchFinished -= OnMatchFinished;
+                engine.GoalScored -= OnGoalScoredForReplay;
                 Destroy(engine.gameObject);
                 engine = null;
             }
+
+            if (matchCamera != null)
+            {
+                matchCamera.Unbind();
+            }
+
+            if (matchInput != null)
+            {
+                matchInput.Bind(null);
+                matchInput.BindNetwork(null);
+            }
+
+            replayDelay = 0f;
 
             if (ball != null)
             {
@@ -864,6 +1361,8 @@ namespace UF.Presentation
             MeshRenderer meshRenderer = ballObject.AddComponent<MeshRenderer>();
             meshFilter.sharedMesh = CreateBallMesh();
             meshRenderer.sharedMaterial = MaterialLibrary.Instance.BallMaterial;
+
+            ballObject.transform.position = new Vector3(0f, GameConstants.BallRadius, 0f);
 
             Ball newBall = ballObject.AddComponent<Ball>();
             newBall.Configure();

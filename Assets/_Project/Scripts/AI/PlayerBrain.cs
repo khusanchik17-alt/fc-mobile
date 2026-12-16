@@ -36,6 +36,12 @@ namespace UF.AI
                 return;
             }
 
+            if (agent.IsUserControlled && agent.IsGoalkeeper &&
+                (match.IsUserTeam(agent.TeamIndex) || match.IsNetworkControlledTeam(agent.TeamIndex)))
+            {
+                return;
+            }
+
             if (agent.IsGoalkeeper)
             {
                 GoalkeeperBrain.Tick(agent, match, deltaTime);
@@ -52,7 +58,7 @@ namespace UF.AI
             {
                 target = match.Restarts.GetTargetFor(agent);
                 sprint = false;
-                agent.MoveTowards(target, false, deltaTime);
+                agent.MoveTowards(target, false, deltaTime, match.AiSpeedScale(agent.TeamIndex));
                 return;
             }
 
@@ -62,7 +68,7 @@ namespace UF.AI
                 return;
             }
 
-            if (agent.IsUserControlled && match.IsUserTeam(agent.TeamIndex))
+            if (agent.IsUserControlled && (match.IsUserTeam(agent.TeamIndex) || match.IsNetworkControlledTeam(agent.TeamIndex)))
             {
                 return;
             }
@@ -74,7 +80,7 @@ namespace UF.AI
                 Decide(match);
             }
 
-            agent.MoveTowards(target, sprint, deltaTime);
+            agent.MoveTowards(target, sprint, deltaTime, match.AiSpeedScale(agent.TeamIndex));
         }
 
         private void Decide(MatchEngine match)
@@ -113,6 +119,13 @@ namespace UF.AI
             bool inRange = distanceToGoal < 27f && central;
             bool wide = Mathf.Abs(agent.Position.z) > GameConstants.HalfWidth * 0.55f;
 
+            if (match.IsOneVsOne)
+            {
+                float rating = agent.Definition.NormalizedRating;
+                inRange = distanceToGoal < Mathf.Lerp(20f, 30f, rating) &&
+                          Mathf.Abs(agent.Position.z) < Mathf.Lerp(10f, 18f, rating);
+            }
+
             if (wide && distanceToGoal < 38f && agent.ActionCooldown <= 0f)
             {
                 Vector3 crossTarget = FindCrossTarget(match);
@@ -129,6 +142,17 @@ namespace UF.AI
                 Vector3 aim = goal;
                 aim.z += Random.Range(-aimWidth, aimWidth);
                 aim.y = Random.Range(0.15f, 1.5f);
+
+                if (match.IsOneVsOne)
+                {
+                    PlayerAgent goalkeeper = match.GetTeam(1 - agent.TeamIndex).Goalkeeper;
+                    if (goalkeeper != null && Mathf.Abs(goalkeeper.Position.z) > 0.35f)
+                    {
+                        float oppositeSide = goalkeeper.Position.z > 0f ? -1f : 1f;
+                        float tacticalAim = oppositeSide * aimWidth * 0.75f;
+                        aim.z = Mathf.Lerp(aim.z, tacticalAim, match.AiDifficulty01(agent.TeamIndex));
+                    }
+                }
 
                 float power = Mathf.Clamp(0.55f + distanceToGoal / 40f + Random.Range(-0.08f, 0.12f), 0.5f, 1f);
                 if (match.TryShot(agent, aim, power))
@@ -179,6 +203,12 @@ namespace UF.AI
             }
 
             target = agent.Position + direction * 7f;
+            if (match.IsOneVsOne)
+            {
+                target.x = Mathf.Clamp(target.x, -GameConstants.HalfLength + 1f, GameConstants.HalfLength - 1f);
+                target.z = Mathf.Clamp(target.z, -GameConstants.HalfWidth + 1f, GameConstants.HalfWidth - 1f);
+            }
+
             sprint = pressure > 5f && agent.Stamina > 0.2f;
         }
 
@@ -229,6 +259,12 @@ namespace UF.AI
 
             if (team.IsPresser(agent) && carrier != null)
             {
+                if (match.IsOneVsOne)
+                {
+                    DecideOneVsOneDefending(match, carrier);
+                    return;
+                }
+
                 target = carrier.Position + carrier.Velocity * 0.25f;
                 sprint = true;
 
@@ -248,6 +284,32 @@ namespace UF.AI
             target = team.DefensiveTarget(agent, match);
             float distanceToTarget = Vector3.Distance(agent.Position, target);
             sprint = distanceToTarget > 13f && agent.Stamina > 0.1f;
+        }
+
+        private void DecideOneVsOneDefending(MatchEngine match, PlayerAgent carrier)
+        {
+            float lead = Mathf.Lerp(0.05f, 0.3f, match.AiDifficulty01(agent.TeamIndex));
+            target = carrier.Position + carrier.Velocity * lead;
+
+            float distance = Vector3.Distance(agent.Position, carrier.Position);
+            if (distance > 2.4f)
+            {
+                Vector3 goalSide = (match.OwnGoal(agent.TeamIndex) - carrier.Position).normalized;
+                target += goalSide * 1.2f;
+            }
+
+            target.x = Mathf.Clamp(target.x, -GameConstants.HalfLength + 1f, GameConstants.HalfLength - 1f);
+            target.z = Mathf.Clamp(target.z, -GameConstants.HalfWidth + 1f, GameConstants.HalfWidth - 1f);
+            sprint = distance > 1.6f && agent.Stamina > 0.12f;
+
+            if (distance < GameConstants.TackleRadius && agent.ActionCooldown <= 0f)
+            {
+                float chance = agent.Definition.TackleSkill * (distance < 1f ? 0.75f : 0.45f);
+                if (Random.value < chance)
+                {
+                    match.TryTackle(agent);
+                }
+            }
         }
 
         private Vector3 FindCrossTarget(MatchEngine match)
@@ -302,7 +364,8 @@ namespace UF.AI
             for (int i = 0; i < ownTeam.Players.Count; i++)
             {
                 PlayerAgent candidate = ownTeam.Players[i];
-                if (candidate == agent || !candidate.IsActive || candidate.SentOff || candidate.IsGoalkeeper)
+                if (candidate == agent || !candidate.IsActive || candidate.SentOff ||
+                    (candidate.IsGoalkeeper && !match.IsOneVsOne))
                 {
                     continue;
                 }

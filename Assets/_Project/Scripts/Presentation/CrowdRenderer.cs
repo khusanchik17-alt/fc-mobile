@@ -15,9 +15,12 @@ namespace UF.Presentation
 
         private readonly List<Batch> batches = new List<Batch>();
 
+        public int InstanceCount { get; private set; }
+
         public void Setup(List<Matrix4x4> matrices, List<Color> colors, Material material)
         {
             batches.Clear();
+            InstanceCount = matrices != null ? matrices.Count : 0;
 
             Mesh mesh = BuildPersonMesh();
             for (int start = 0; start < matrices.Count; start += BatchSize)

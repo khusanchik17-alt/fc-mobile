@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UF.Audio;
 using UF.Core;
 using UF.Data;
 using UF.Rendering;
@@ -17,12 +18,16 @@ namespace UF.Presentation
         private const float LineWidth = 0.12f;
         private const float LineHeight = 0.015f;
 
-        public static GameObject Build(TeamDefinition home, TeamDefinition away)
+        public static GameObject Build(
+            TeamDefinition home,
+            TeamDefinition away,
+            bool nightMatch = true,
+            QualityTier qualityTier = QualityTier.High)
         {
             GameObject root = new GameObject("Stadium");
             MaterialLibrary materials = MaterialLibrary.Instance;
 
-            CreateSky(root.transform, materials);
+            CreateSky(root.transform, materials, nightMatch);
             CreateGround(root.transform, materials);
             CreatePitch(root.transform, materials);
             CreatePitchLines(root.transform, materials);
@@ -30,15 +35,15 @@ namespace UF.Presentation
             CreateGoal(root.transform, materials, -1f);
             CreateAdBoards(root.transform, materials);
             CreateStands(root.transform, materials);
-            CreateFloodlights(root.transform, materials);
+            CreateFloodlights(root.transform, materials, nightMatch);
             CreateCornerFlags(root.transform, materials);
-            CreateCrowd(root, home, away, materials);
-            ConfigureLighting(root.transform);
+            CreateCrowd(root, home, away, materials, qualityTier);
+            ConfigureLighting(root.transform, nightMatch);
 
             return root;
         }
 
-        private static void CreateSky(Transform parent, MaterialLibrary materials)
+        private static void CreateSky(Transform parent, MaterialLibrary materials, bool nightMatch)
         {
             GameObject sky = new GameObject("Sky");
             sky.transform.SetParent(parent, false);
@@ -49,6 +54,19 @@ namespace UF.Presentation
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             sky.transform.localScale = Vector3.one * 700f;
+
+            if (materials.SkyMaterial != null)
+            {
+                materials.SkyMaterial.SetColor("_TopColor", nightMatch
+                    ? new Color(0.015f, 0.035f, 0.09f)
+                    : new Color(0.18f, 0.38f, 0.75f));
+                materials.SkyMaterial.SetColor("_HorizonColor", nightMatch
+                    ? new Color(0.10f, 0.16f, 0.30f)
+                    : new Color(0.65f, 0.78f, 0.95f));
+                materials.SkyMaterial.SetColor("_GroundColor", nightMatch
+                    ? new Color(0.03f, 0.04f, 0.06f)
+                    : new Color(0.25f, 0.32f, 0.28f));
+            }
         }
 
         private static void CreateGround(Transform parent, MaterialLibrary materials)
@@ -90,6 +108,10 @@ namespace UF.Presentation
             MeshRenderer renderer = pitch.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            BoxCollider pitchCollider = pitch.AddComponent<BoxCollider>();
+            pitchCollider.center = new Vector3(0f, -0.05f, 0f);
+            pitchCollider.size = new Vector3(GameConstants.PitchLength, 0.1f, GameConstants.PitchWidth);
         }
 
         private static Texture2D CreatePitchTexture()
@@ -211,16 +233,18 @@ namespace UF.Presentation
 
             for (int zSide = -1; zSide <= 1; zSide += 2)
             {
-                AddCylinder("GoalPost", parent,
+                GameObject post = AddCylinder("GoalPost", parent,
                     new Vector3(side * halfLength, height * 0.5f, zSide * halfGoalWidth),
                     new Vector3(GameConstants.PostRadius * 2f, height * 0.5f, GameConstants.PostRadius * 2f),
                     Quaternion.identity, materials.GoalMaterial);
+                post.AddComponent<StadiumAudioTag>().Kind = StadiumAudioKind.GoalPost;
             }
 
-            AddCylinder("Crossbar", parent,
+            GameObject crossbar = AddCylinder("Crossbar", parent,
                 new Vector3(side * halfLength, height, 0f),
                 new Vector3(GameConstants.PostRadius * 2f, GameConstants.GoalWidth * 0.5f, GameConstants.PostRadius * 2f),
                 Quaternion.Euler(90f, 0f, 0f), materials.GoalMaterial);
+            crossbar.AddComponent<StadiumAudioTag>().Kind = StadiumAudioKind.GoalPost;
 
             Texture2D netTexture = CreateNetTexture();
             Material netMaterial = materials.NetMaterial;
@@ -230,19 +254,19 @@ namespace UF.Presentation
 
             float backX = side * (halfLength + GameConstants.GoalDepth);
 
-            AddNetPlane("NetBack", parent, netMaterial,
+            TagNet(AddNetPlane("NetBack", parent, netMaterial,
                 new Vector3(backX, 0f, -halfGoalWidth), new Vector3(backX, 0f, halfGoalWidth),
-                new Vector3(backX, height, halfGoalWidth), new Vector3(backX, height, -halfGoalWidth), true);
-            AddNetPlane("NetTop", parent, netMaterial,
+                new Vector3(backX, height, halfGoalWidth), new Vector3(backX, height, -halfGoalWidth), true));
+            TagNet(AddNetPlane("NetTop", parent, netMaterial,
                 new Vector3(side * halfLength, height, -halfGoalWidth), new Vector3(side * halfLength, height, halfGoalWidth),
-                new Vector3(backX, height, halfGoalWidth), new Vector3(backX, height, -halfGoalWidth), true);
+                new Vector3(backX, height, halfGoalWidth), new Vector3(backX, height, -halfGoalWidth), true));
 
             for (int zSide = -1; zSide <= 1; zSide += 2)
             {
                 float z = zSide * halfGoalWidth;
-                AddNetPlane("NetSide", parent, netMaterial,
+                TagNet(AddNetPlane("NetSide", parent, netMaterial,
                     new Vector3(side * halfLength, 0f, z), new Vector3(side * halfLength, height, z),
-                    new Vector3(backX, height, z), new Vector3(backX, 0f, z), true);
+                    new Vector3(backX, height, z), new Vector3(backX, 0f, z), true));
             }
         }
 
@@ -271,7 +295,7 @@ namespace UF.Presentation
             return texture;
         }
 
-        private static void AddNetPlane(string name, Transform parent, Material material, Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool addCollider)
+        private static GameObject AddNetPlane(string name, Transform parent, Material material, Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool addCollider)
         {
             Mesh mesh = new Mesh
             {
@@ -306,6 +330,13 @@ namespace UF.Presentation
                 collider.sharedMesh = mesh;
                 collider.convex = false;
             }
+
+            return netObject;
+        }
+
+        private static void TagNet(GameObject netObject)
+        {
+            netObject.AddComponent<StadiumAudioTag>().Kind = StadiumAudioKind.Net;
         }
 
         private static void CreateAdBoards(Transform parent, MaterialLibrary materials)
@@ -368,7 +399,7 @@ namespace UF.Presentation
             }
         }
 
-        private static void CreateFloodlights(Transform parent, MaterialLibrary materials)
+        private static void CreateFloodlights(Transform parent, MaterialLibrary materials, bool nightMatch)
         {
             float cornerX = GameConstants.HalfLength + 22f;
             float cornerZ = GameConstants.HalfWidth + 18f;
@@ -391,8 +422,8 @@ namespace UF.Presentation
 
                     Light light = lightObject.AddComponent<Light>();
                     light.type = LightType.Spot;
-                    light.color = new Color(0.85f, 0.92f, 1f);
-                    light.intensity = 5200f;
+                    light.color = nightMatch ? new Color(0.85f, 0.92f, 1f) : new Color(1f, 0.96f, 0.88f);
+                    light.intensity = nightMatch ? 5200f : 900f;
                     light.range = 210f;
                     light.spotAngle = 78f;
                     light.shadows = LightShadows.None;
@@ -425,10 +456,18 @@ namespace UF.Presentation
             }
         }
 
-        private static void CreateCrowd(GameObject root, TeamDefinition home, TeamDefinition away, MaterialLibrary materials)
+        private static void CreateCrowd(
+            GameObject root,
+            TeamDefinition home,
+            TeamDefinition away,
+            MaterialLibrary materials,
+            QualityTier qualityTier)
         {
             List<Matrix4x4> matrices = new List<Matrix4x4>(4096);
             List<Color> colors = new List<Color>(4096);
+            float crowdDensity = GraphicsQuality.CrowdDensity(qualityTier);
+            int spectatorIndex = 0;
+            int spectatorCount = 0;
             Random.State state = Random.state;
             Random.InitState(1337);
 
@@ -447,6 +486,14 @@ namespace UF.Presentation
                         float x = -58f + column * 1.16f + Random.Range(-0.12f, 0.12f);
                         for (int row = 0; row < 2; row++)
                         {
+                            bool include = spectatorCount < (spectatorIndex + 1) * crowdDensity;
+                            spectatorIndex++;
+                            if (!include)
+                            {
+                                continue;
+                            }
+
+                            spectatorCount++;
                             AddSpectator(matrices, colors,
                                 new Vector3(x, y, z + zSide * row * 0.72f),
                                 home, away, row == 0 && zSide < 0);
@@ -467,6 +514,14 @@ namespace UF.Presentation
                         float z = -33f + column * 1.14f + Random.Range(-0.12f, 0.12f);
                         for (int row = 0; row < 2; row++)
                         {
+                            bool include = spectatorCount < (spectatorIndex + 1) * crowdDensity;
+                            spectatorIndex++;
+                            if (!include)
+                            {
+                                continue;
+                            }
+
+                            spectatorCount++;
                             AddSpectator(matrices, colors,
                                 new Vector3(x + xSide * row * 0.72f, y, z),
                                 home, away, xSide < 0);
@@ -505,23 +560,36 @@ namespace UF.Presentation
             colors.Add(color);
         }
 
-        private static void ConfigureLighting(Transform parent)
+        private static void ConfigureLighting(Transform parent, bool nightMatch)
         {
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.24f, 0.28f, 0.36f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.0014f;
-            RenderSettings.fogColor = new Color(0.035f, 0.055f, 0.10f);
 
-            GameObject lightObject = new GameObject("MoonLight");
+            GameObject lightObject = new GameObject(nightMatch ? "MoonLight" : "SunLight");
             lightObject.transform.SetParent(parent, false);
-            Light moon = lightObject.AddComponent<Light>();
-            moon.type = LightType.Directional;
-            moon.color = new Color(0.62f, 0.72f, 1f);
-            moon.intensity = 0.65f;
-            moon.shadows = LightShadows.None;
-            moon.transform.rotation = Quaternion.Euler(48f, -34f, 0f);
+            Light keyLight = lightObject.AddComponent<Light>();
+            keyLight.type = LightType.Directional;
+            keyLight.shadows = LightShadows.None;
+
+            if (nightMatch)
+            {
+                RenderSettings.ambientLight = new Color(0.24f, 0.28f, 0.36f);
+                RenderSettings.fogDensity = 0.0014f;
+                RenderSettings.fogColor = new Color(0.035f, 0.055f, 0.10f);
+                keyLight.color = new Color(0.62f, 0.72f, 1f);
+                keyLight.intensity = 0.65f;
+                keyLight.transform.rotation = Quaternion.Euler(48f, -34f, 0f);
+            }
+            else
+            {
+                RenderSettings.ambientLight = new Color(0.56f, 0.60f, 0.68f);
+                RenderSettings.fogDensity = 0.0006f;
+                RenderSettings.fogColor = new Color(0.62f, 0.72f, 0.85f);
+                keyLight.color = new Color(1f, 0.95f, 0.82f);
+                keyLight.intensity = 1.15f;
+                keyLight.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+            }
         }
 
         private static GameObject AddBox(string name, Transform parent, Vector3 position, Vector3 size, Material material)
@@ -533,10 +601,14 @@ namespace UF.Presentation
             box.AddComponent<MeshFilter>().sharedMesh = GetBuiltinMesh("Cube.fbx");
             MeshRenderer renderer = box.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
+
+            BoxCollider collider = box.AddComponent<BoxCollider>();
+            collider.center = Vector3.zero;
+            collider.size = Vector3.one;
             return box;
         }
 
-        private static void AddCylinder(string name, Transform parent, Vector3 position, Vector3 scale, Quaternion rotation, Material material)
+        private static GameObject AddCylinder(string name, Transform parent, Vector3 position, Vector3 scale, Quaternion rotation, Material material)
         {
             GameObject cylinder = new GameObject(name);
             cylinder.transform.SetParent(parent, false);
@@ -552,6 +624,7 @@ namespace UF.Presentation
             collider.radius = 0.5f;
             collider.height = 2f;
             collider.direction = 1;
+            return cylinder;
         }
 
         private static Mesh GetBuiltinMesh(string name)

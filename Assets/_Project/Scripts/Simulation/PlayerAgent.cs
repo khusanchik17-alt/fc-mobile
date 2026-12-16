@@ -70,6 +70,19 @@ namespace UF.Simulation
             }
         }
 
+        public void SetShadows(bool castShadows)
+        {
+            if (Rig == null || Rig.Renderer == null)
+            {
+                return;
+            }
+
+            Rig.Renderer.shadowCastingMode = castShadows
+                ? UnityEngine.Rendering.ShadowCastingMode.On
+                : UnityEngine.Rendering.ShadowCastingMode.Off;
+            Rig.Renderer.receiveShadows = castShadows;
+        }
+
         public void SetActive(bool active)
         {
             IsActive = active;
@@ -111,14 +124,15 @@ namespace UF.Simulation
             FaceDirection(point - transform.position);
         }
 
-        public void MoveTowards(Vector3 target, bool sprint, float deltaTime)
+        public void MoveTowards(Vector3 target, bool sprint, float deltaTime, float speedScale = 1f)
         {
             Vector3 toTarget = target - transform.position;
             toTarget.y = 0f;
             float distance = toTarget.magnitude;
 
             Vector3 desiredDirection = distance > 0.05f ? toTarget / distance : Vector3.zero;
-            float maxSpeed = Definition.MaxSpeed * (sprint && Stamina > 0.05f ? 1.24f : 1f) * (1f + SpeedBoost);
+            float maxSpeed = Definition.MaxSpeed * Mathf.Clamp(speedScale, 0.5f, 1.25f) *
+                             (sprint && Stamina > 0.05f ? 1.24f : 1f) * (1f + SpeedBoost);
             float desiredSpeed = Mathf.Min(maxSpeed, distance * 5.5f);
 
             ApplyVelocity(desiredDirection * desiredSpeed, sprint, deltaTime);
