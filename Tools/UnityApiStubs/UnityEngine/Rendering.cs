@@ -54,14 +54,6 @@ namespace UnityEngine.Rendering
         OneMinusSrcAlpha = 10
     }
 
-    public enum CastShadows
-    {
-        Off = 0,
-        On = 1,
-        TwoSided = 2,
-        ShadowsOnly = 3
-    }
-
     public class RenderPipelineAsset : ScriptableObject
     {
     }

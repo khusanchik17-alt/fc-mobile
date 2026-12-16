@@ -41,7 +41,7 @@ namespace UF.Presentation
         private MatchInput matchInput;
         private MatchHud hud;
         private FrontEndHud frontEnd;
-        private AudioDirector audio;
+        private AudioDirector audioDirector;
         private GameObject stadium;
         private OnlineMatchCoordinator online;
 
@@ -119,9 +119,9 @@ namespace UF.Presentation
                     DescribeTournament(SaveSystem.LoadTournament()));
             }
 
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.PlayMenuMusic();
+                audioDirector.PlayMenuMusic();
             }
         }
 
@@ -607,9 +607,9 @@ namespace UF.Presentation
             };
 
             engine.Initialize(config, ball);
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.BindMatch(engine);
+                audioDirector.BindMatch(engine);
             }
 
             matchCamera.Bind(engine);
@@ -627,9 +627,9 @@ namespace UF.Presentation
                 : "Press ENTER to continue");
 
             engine.StartMatch();
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.PlayMatchStart();
+                audioDirector.PlayMatchStart();
             }
 
             Time.timeScale = 1f;
@@ -685,9 +685,9 @@ namespace UF.Presentation
 
             engine.Initialize(config, ball);
             engine.SetNetworkSimulated(true);
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.BindMatch(engine);
+                audioDirector.BindMatch(engine);
             }
 
             matchCamera.Bind(engine);
@@ -716,9 +716,9 @@ namespace UF.Presentation
                 });
             }
 
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.PlayMatchStart();
+                audioDirector.PlayMatchStart();
             }
 
             Time.timeScale = 1f;
@@ -1207,9 +1207,9 @@ namespace UF.Presentation
         {
             settings = updatedSettings;
             GraphicsQuality.Apply(settings);
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.ApplySettings(settings);
+                audioDirector.ApplySettings(settings);
             }
 
             if (matchCamera != null)
@@ -1277,8 +1277,8 @@ namespace UF.Presentation
         private void CreateAudio()
         {
             GameObject audioObject = new GameObject("AudioDirector");
-            audio = audioObject.AddComponent<AudioDirector>();
-            audio.ApplySettings(settings);
+            audioDirector = audioObject.AddComponent<AudioDirector>();
+            audioDirector.ApplySettings(settings);
         }
 
         private void CreateFrontEnd()
@@ -1312,9 +1312,9 @@ namespace UF.Presentation
 
         private void DestroyMatchObjects()
         {
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.Unbind();
+                audioDirector.Unbind();
             }
 
             if (engine != null)

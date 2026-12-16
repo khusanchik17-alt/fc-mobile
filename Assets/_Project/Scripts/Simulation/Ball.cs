@@ -62,7 +62,7 @@ namespace UF.Simulation
                 bounciness = 0.58f,
                 dynamicFriction = 0.52f,
                 staticFriction = 0.62f,
-                bouncinessCombine = PhysicsMaterialCombine.Maximum,
+                bounceCombine = PhysicsMaterialCombine.Maximum,
                 frictionCombine = PhysicsMaterialCombine.Average
             };
 
