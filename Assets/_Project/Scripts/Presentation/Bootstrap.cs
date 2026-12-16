@@ -41,7 +41,7 @@ namespace UF.Presentation
         private MatchInput matchInput;
         private MatchHud hud;
         private FrontEndHud frontEnd;
-        private AudioDirector audio;
+        private new AudioDirector audio;
         private GameObject stadium;
         private OnlineMatchCoordinator online;
 
