@@ -341,11 +341,15 @@ namespace UF.Tests
             hud.Bind(engine, input);
 
             string[] requiredButtons = { "PASS", "SHOT", "SPRINT", "TACKLE", "SWITCH" };
+            string[] expectedCommands = { "Pass", "Shot", "Sprint", "Tackle", "Switch" };
             for (int i = 0; i < requiredButtons.Length; i++)
             {
                 Button button = hud.GetControlButton(requiredButtons[i]);
                 Assert.IsNotNull(button, requiredButtons[i]);
-                Assert.Greater(button.onClick.ListenerCount, 0, requiredButtons[i] + " should be wired");
+                int commandCount = input.CommandCount;
+                button.onClick.Invoke();
+                Assert.AreEqual(commandCount + 1, input.CommandCount, requiredButtons[i] + " should be wired");
+                Assert.AreEqual(expectedCommands[i], input.LastCommand);
             }
 
             Assert.IsTrue(hud.GetControlButton("SUB") == null, "1v1 has no bench and should not offer substitutions");

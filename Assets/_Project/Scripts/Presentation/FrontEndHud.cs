@@ -576,6 +576,11 @@ namespace UF.Presentation
             }
 
             inputLock = 0.2f;
+            ConfirmPlaySelection();
+        }
+
+        private void ConfirmPlaySelection()
+        {
             switch (playIndex)
             {
                 case 0:
