@@ -342,7 +342,7 @@ Loyiha Git repository bilan to‘liq moslashtirilgan.
 
 ```bash
 git status
-git check-ignore -v Library/Temp/Logs/obj/bin
+git check-ignore -v Library/ Temp/ Logs/ obj/ bin/
 git check-ignore -v Assets/_Project/Scenes/Main.unity
 ```
 
