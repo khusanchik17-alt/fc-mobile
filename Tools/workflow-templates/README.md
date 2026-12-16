@@ -29,3 +29,16 @@ email/parol bilan brauzerdan kirib ko'ring, so'ng secret'larni yangilang.
 
 **Actions → Android APK → Run workflow** yoki `v*` tag push qilish. Tayyor APK
 run sahifasidagi **Artifacts → UltimateFootball-Android-APK** ichida bo'ladi.
+
+## Tezkor diagnostika (Unity login tekshiruvi)
+
+`unity-login-check.yml` ni `.github/workflows/unity-login-check.yml` sifatida qo'ying va
+**Actions → Unity login check → Run workflow** bosing. U ~10 soniyada quyidagilarni
+ko'rsatadi (parolning o'zi chop etilmaydi):
+
+- secret'larning uzunligi va email domeni (to'g'ri hisob yozilganini tekshirish uchun),
+- oxirida `\n` / bo'shliq bor-yo'qligi,
+- Unity login API'sining javobi: `HTTP 200` → parol to'g'ri, `HTTP 401 / 143.002` →
+  secret'lar noto'g'ri, hisob social login yoki 2FA yoqilgan.
+
+`android-apk.yml` build'i 3 daqiqa davom etadi, shu diagnostika esa 10 soniya.

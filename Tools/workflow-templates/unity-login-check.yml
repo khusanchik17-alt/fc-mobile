@@ -1,0 +1,57 @@
+name: Unity login check
+
+# Diagnostika uchun: GitHub Secrets'dagi UNITY_EMAIL / UNITY_PASSWORD qiymatlarini
+# Unity'ning login API'siga yuborib, ular haqiqatan ishlashini tekshiradi.
+# Hech qanday maxfiy qiymat chop etilmaydi: faqat uzunlik, email domeni va
+# Unity qaytargan HTTP kodi / xato kodi ko'rsatiladi.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check Unity account credentials
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify secrets and test Unity login
+        env:
+          U: ${{ secrets.UNITY_EMAIL }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          echo "UNITY_EMAIL uzunligi  : ${#U} belgi"
+          echo "UNITY_EMAIL domeni   : ${U##*@}"
+          echo "UNITY_PASSWORD uzunligi: ${#P} belgi"
+
+          if [ -z "$U" ] || [ -z "$P" ]; then
+            echo "::error::UNITY_EMAIL yoki UNITY_PASSWORD secret'i bo'sh (yoki nomi noto'g'ri)."
+            exit 1
+          fi
+
+          if [[ "$U" == *$'\n'* || "$U" =~ ^[[:space:]]|[[:space:]]$ ]]; then
+            echo "::warning::UNITY_EMAIL boshida/oxirida bo'shliq yoki yangi satir bor."
+          fi
+          if [[ "$P" == *$'\n'* || "$P" =~ ^[[:space:]]|[[:space:]]$ ]]; then
+            echo "::warning::UNITY_PASSWORD boshida/oxirida bo'shliq yoki yangi satir bor. printf bilan qayta yozing."
+          fi
+
+          payload="$(printf '{"grant_type":"password","username":"%s","password":"%s"}' "$U" "$P")"
+          code="$(curl -s -o /tmp/unity-login.json -w '%{http_code}' --max-time 20 \
+            -X POST https://core.cloud.unity3d.com/api/login \
+            -H 'Content-Type: application/json' \
+            -d "$payload")"
+
+          echo "Unity login HTTP kodi: $code"
+          grep -o '"message"[[:space:]]*:[[:space:]]*"[^"]*"\|"code"[[:space:]]*:[[:space:]]*"[^"]*"' /tmp/unity-login.json || true
+
+          if [ "$code" = "200" ]; then
+            echo "✅ Unity email + parol to'g'ri. Muammo 2FA / yangi qurilma tasdiqi yoki licenshya o'rni (seat)da."
+          else
+            echo "::error::Unity bu email+parolni rad etdi ($code). Secret'lardagi qiymatlar noto'g'ri yoki hisob social login/2FA."
+          fi
