@@ -141,8 +141,8 @@ exit /b 0
 :buildcheck
 if not exist "%CD%\Assets\_Project\Scenes\Main.unity" goto :buildcheckfail
 findstr /C:"m_EditorVersion: 6000.0.61f1" "%CD%\ProjectSettings\ProjectVersion.txt" >nul || goto :buildcheckfail
-findstr /C:"AndroidTargetArchitectures: 2" "%CD%\ProjectSettings\ProjectSettings.asset" >nul || goto :buildcheckfail
-findstr /C:"AndroidArchitecture.ARM64" "%CD%\Assets\_Project\Editor\BuildCommands.cs" >nul || goto :buildcheckfail
+findstr /C:"AndroidTargetArchitectures: 1" "%CD%\ProjectSettings\ProjectSettings.asset" >nul || goto :buildcheckfail
+findstr /C:"AndroidArchitecture.ARMv7" "%CD%\Assets\_Project\Editor\BuildCommands.cs" >nul || goto :buildcheckfail
 findstr /C:"game-ci/unity-builder@v4" "%CD%\.github\workflows\android-apk.yml" >nul || goto :buildcheckfail
 echo [ok] Android build configuration check passed.
 exit /b 0
@@ -229,7 +229,7 @@ echo   check        Semantic compilation + gameplay + headless EditMode tests (d
 echo   gameplay     Headless 11v11 / AI / substitution check
 echo   unity-check  Open the project in Unity batch mode and compile
 echo   test         check + Unity EditMode/PlayMode tests
-echo   build-check  Validate Android ARM64/IL2CPP build configuration
+echo   build-check  Validate Android ARMv7/IL2CPP build configuration
 echo   android-env  Check local Unity/Android SDK/NDK/JDK prerequisites
 echo   server       Run the standalone TCP lobby/relay server
 echo   build-apk    Build Builds\Android\UltimateFootball.apk

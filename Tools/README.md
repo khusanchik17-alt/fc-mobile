@@ -26,7 +26,7 @@ opening the Unity Editor.
   snapshot interpolation and authoritative server/client movement.
 - `HeadlessEditModeRunner/` — executes every `[Test]` method in `Assets/Tests/EditMode` against the
   same compile-time stubs. It is a source-level test runner, not a replacement for the Unity Test Runner.
-- `check-android-build.sh` — validates the Unity version, Android ARM64/IL2CPP/minSdk settings,
+- `check-android-build.sh` — validates the Unity version, Android ARMv7/IL2CPP/minSdk settings,
   the bootstrap scene and the GitHub Actions APK workflow without needing Unity installed.
 - `check-build-environment.sh` — reports the local Unity Editor, JDK (`javac`), Android SDK,
   platform-tools, build-tools, NDK and Unity Android Build Support status so an APK build is not
@@ -78,7 +78,7 @@ dotnet run --project Tools/HeadlessEditModeRunner/HeadlessEditModeRunner.csproj 
   score/phase and restart with a kick-off.
 - A joystick that steals a second finger, a mock joystick provider that cannot drive the live match,
   a goal camera that never zooms, or a replay camera that never returns control.
-- Missing Android ARM64/IL2CPP settings, a bootstrap scene missing from the build settings, or a
+- Missing Android ARMv7/IL2CPP settings, a bootstrap scene missing from the build settings, or a
   GitHub Actions workflow without the APK artifact upload.
 - Silent or out-of-range procedural audio clips, missing music/SFX separation, missing stadium audio
   tags, or a goal that triggers more than one crowd cheer.

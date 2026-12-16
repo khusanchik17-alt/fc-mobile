@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Verifies the Android build configuration without needing Unity installed.
-# It checks the project version, ARM64/IL2CPP settings, the bootstrap scene and the
+# It checks the project version, ARMv7/IL2CPP settings, the bootstrap scene and the
 # GitHub Actions workflow that produces the APK.
 
 set -euo pipefail
@@ -28,12 +28,12 @@ require_file ".github/workflows/android-apk.yml"
 require_file "run.sh"
 
 require_contains "ProjectSettings/ProjectVersion.txt" "m_EditorVersion: 6000.0.61f1"
-require_contains "ProjectSettings/ProjectSettings.asset" "AndroidTargetArchitectures: 2"
+require_contains "ProjectSettings/ProjectSettings.asset" "AndroidTargetArchitectures: 1"
 require_contains "ProjectSettings/ProjectSettings.asset" "AndroidMinSdkVersion: 26"
 require_contains "ProjectSettings/ProjectSettings.asset" "Android: 1"
 require_contains "ProjectSettings/ProjectSettings.asset" "il2CppCompilerConfiguration: 1"
 require_contains "ProjectSettings/EditorBuildSettings.asset" "Assets/_Project/Scenes/Main.unity"
-require_contains "Assets/_Project/Editor/BuildCommands.cs" "AndroidArchitecture.ARM64"
+require_contains "Assets/_Project/Editor/BuildCommands.cs" "AndroidArchitecture.ARMv7"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "ScriptingImplementation.IL2CPP"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "BuildTarget.Android"
 require_contains ".github/workflows/android-apk.yml" "game-ci/unity-builder@v6.0.1"
@@ -44,7 +44,7 @@ require_contains ".github/workflows/android-apk.yml" "buildMethod: UF.Editor.Bui
 require_contains ".github/workflows/android-apk.yml" "UNITY_EMAIL"
 require_contains ".github/workflows/android-apk.yml" "UNITY_PASSWORD"
 require_contains ".github/workflows/android-apk.yml" "unzip -t"
-require_contains ".github/workflows/android-apk.yml" "lib/arm64-v8a/libil2cpp.so"
+require_contains ".github/workflows/android-apk.yml" "lib/armeabi-v7a/libil2cpp.so"
 require_contains ".github/workflows/android-apk.yml" "actions/upload-artifact@v4"
 require_contains "run.sh" "build-apk"
 
@@ -53,7 +53,7 @@ if grep -Fq "activeInputHandler: 1" "ProjectSettings/ProjectSettings.asset"; the
 fi
 
 ok "Unity 6000.0.61f1 project version"
-ok "Android ARM64 + IL2CPP + minSdk 26"
+ok "Android ARMv7 (32-bit) + IL2CPP + minSdk 26"
 ok "Bootstrap scene is in the build settings"
 ok "GitHub Actions Android APK workflow is wired"
 ok "Legacy Input Manager is enabled for MatchInput and VirtualJoystick"

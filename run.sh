@@ -8,7 +8,7 @@
 #   ./run.sh gameplay     Headless 11v11 / AI / substitution check only
 #   ./run.sh unity-check  Open the project in Unity batch mode and compile it
 #   ./run.sh test         check + Unity EditMode/PlayMode tests (when Unity is installed)
-#   ./run.sh build-check  Validate Android ARM64/IL2CPP build configuration
+#   ./run.sh build-check  Validate Android ARMv7/IL2CPP build configuration
 #   ./run.sh android-env  Check local Unity/Android SDK/NDK/JDK prerequisites
 #   ./run.sh build-apk    Build Builds/Android/UltimateFootball.apk
 #   ./run.sh server       Run the standalone TCP lobby/relay server (default port 7777)
@@ -135,7 +135,7 @@ run_unity_check() {
 }
 
 run_build_config_check() {
-    log "Validating Android ARM64/IL2CPP build configuration..."
+    log "Validating Android ARMv7/IL2CPP build configuration..."
     "$ROOT/Tools/check-android-build.sh"
     ok "Android build configuration check passed."
 }
@@ -180,7 +180,7 @@ build_apk() {
     unity="$(find_unity_editor)" || { fail "Unity Editor not found. Install Unity 6000.0.61f1 with Android Build Support, or set UNITY_EDITOR."; return 1; }
 
     mkdir -p "$ROOT/Logs" "$ROOT/Builds/Android"
-    log "Building Android APK (IL2CPP, ARM64)..."
+    log "Building Android APK (IL2CPP, ARMv7)..."
     "$unity" -batchmode -nographics -projectPath "$ROOT" \
         -executeMethod UF.Editor.BuildCommands.BuildAndroid \
         -quit -logFile "$ROOT/Logs/AndroidBuild.log"

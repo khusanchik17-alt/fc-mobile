@@ -20,7 +20,7 @@ PlayerSettings:
     Android: 1
   scriptingBackend:
     Android: 1
-  AndroidTargetArchitectures: 2
+  AndroidTargetArchitectures: 1
   AndroidBuildApkPerCPUArchitecture: 0
   il2CppCompilerConfiguration: 1
   stripEngineCode: 1

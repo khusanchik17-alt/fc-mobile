@@ -62,7 +62,7 @@ jobs:
         run: ./run.sh build-check
 
   build-apk:
-    name: Build Android APK (ARM64, IL2CPP)
+    name: Build Android APK (ARMv7, IL2CPP)
     needs: config-check
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -119,7 +119,7 @@ jobs:
             echo
             echo "- Unity aktivatsiya usuli: \`$method\`"
             echo "- Unity versiyasi: \`6000.0.61f1\`"
-            echo "- Target: Android ARM64, IL2CPP, minSdk 26"
+            echo "- Target: Android ARMv7, IL2CPP, minSdk 26"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check Unity secret formatting
@@ -199,7 +199,7 @@ jobs:
 
           unzip -t "$apk" >/dev/null
           unzip -Z1 "$apk" | grep -qx "AndroidManifest.xml"
-          unzip -Z1 "$apk" | grep -qx "lib/arm64-v8a/libil2cpp.so"
+          unzip -Z1 "$apk" | grep -qx "lib/armeabi-v7a/libil2cpp.so"
 
           # macOS uchun shasum, Ubuntu fallback uchun sha256sum.
           if command -v shasum >/dev/null 2>&1; then
@@ -222,7 +222,7 @@ jobs:
             echo "## Tayyor APK"
             echo
             echo "- Fayl: \`UltimateFootball.apk\`"
-            echo "- Arxitektura: ARM64"
+            echo "- Arxitektura: ARMv7 (32-bit)"
             echo "- Scripting backend: IL2CPP"
             echo "- Minimum Android: API 26 (Android 8.0)"
             echo "- O'lcham: \`${APK_SIZE}\`"

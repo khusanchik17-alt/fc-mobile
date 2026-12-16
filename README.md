@@ -14,7 +14,7 @@ Ultimate Football — bitta bootstrap sahnasidan ishga tushadigan, real vaqtda 1
 - **Unity versiyasi:** `6000.0.61f1`
 - **Render pipeline:** Universal Render Pipeline (URP) `17.0.3`
 - **Til:** C# 9
-- **Mobil target:** ARM64, IL2CPP, Android 8.0 (API 26)+
+- **Mobil target:** ARMv7 (32-bit), IL2CPP, Android 8.0 (API 26)+
 
 O‘yin beshta rejimni o‘z ichiga oladi:
 
@@ -112,7 +112,7 @@ O‘yin beshta rejimni o‘z ichiga oladi:
 | Audio | `UnityEngine.AudioSource` + protsedural `AudioClip` |
 | Network | Custom `INetworkTransport`, binary serializer, server-authoritative snapshots |
 | Test | Unity Test Framework `1.4.5` + headless .NET check |
-| Mobil build | Android IL2CPP, ARM64 |
+| Mobil build | Android IL2CPP, ARMv7 (32-bit) |
 | Yordamchi tooling | .NET 8 SDK, NUnit, Bash, Batch |
 
 ---
@@ -168,7 +168,7 @@ UltimateFootball/
 │   ├── TestCompilationCheck/            # EditMode/PlayMode test-source compilation
 │   ├── GameplayCheck/                   # Headless 11v11 gameplay smoke test
 │   ├── HeadlessEditModeRunner/          # Executes EditMode tests with the API stubs
-│   ├── check-android-build.sh           # Android ARM64/IL2CPP config check
+│   ├── check-android-build.sh           # Android ARMv7/IL2CPP config check
 │   └── run-unity-compilation-check.sh
 ├── run.sh                              # macOS / Linux helper
 ├── run.bat                             # Windows helper
@@ -241,7 +241,7 @@ UltimateFootball/
 # Real TCP lobby/relay serverni ishga tushirish (default 7777)
 ./run.sh server
 
-# Android ARM64/IL2CPP build konfiguratsiyasini tekshirish
+# Android ARMv7/IL2CPP build konfiguratsiyasini tekshirish
 ./run.sh build-check
 
 # Unity va Android SDK/NDK/JDK tayyorligini tekshirish
@@ -335,8 +335,8 @@ Builds/Android/UltimateFootball.apk
 `.github/workflows/android-apk.yml` repozitoriydagi `Assets/`, `Packages/` va `ProjectSettings/` fayllaridan Unity yordamida APK yaratadi:
 
 - `config-check` — `./run.sh check` va `./run.sh build-check` tekshiruvlari.
-- `build-apk` — Unity `6000.0.61f1`, Android ARM64 + IL2CPP, `UF.Editor.BuildCommands.BuildAndroid` orqali `Builds/Android/UltimateFootball.apk` hosil qiladi.
-- APK mavjudligi, ZIP butunligi va `lib/arm64-v8a/libil2cpp.so` tekshiriladi; o‘lcham va SHA-256 run summary’da ko‘rsatiladi.
+- `build-apk` — Unity `6000.0.61f1`, Android ARMv7 + IL2CPP, `UF.Editor.BuildCommands.BuildAndroid` orqali `Builds/Android/UltimateFootball.apk` hosil qiladi.
+- APK mavjudligi, ZIP butunligi va `lib/armeabi-v7a/libil2cpp.so` tekshiriladi; o‘lcham va SHA-256 run summary’da ko‘rsatiladi.
 - `UltimateFootball.apk` **UltimateFootball-Android-APK** artifact sifatida yuklanadi (30 kun saqlanadi).
 - `v*` tag yoki `publish_release` belgilansa, APK GitHub Release’ga ham biriktiriladi.
 
@@ -395,7 +395,7 @@ adb install -r Builds/Android/UltimateFootball.apk
 
 ### 5. Release build uchun
 - `Player Settings → Publishing Settings` da o‘z keystore va parollaringizni kiriting.
-- `BuildCommands.BuildAndroid` hozircha development APK yaratadi, lekin ARM64, IL2CPP, Vulkan/GLES3 va minSdk 26 sozlamalarini qo‘llaydi.
+- `BuildCommands.BuildAndroid` hozircha development APK yaratadi, lekin ARMv7 (32-bit), IL2CPP, Vulkan/GLES3 va minSdk 26 sozlamalarini qo‘llaydi.
 - Release APK uchun keystore sozlamalarini `PlayerSettings` dan qo‘lda kiriting yoki workflow’dagi secret’larni to‘ldiring.
 
 ---
@@ -533,7 +533,7 @@ git check-ignore -v Assets/_Project/Scenes/Main.unity
 
 ### Android build ishlamayapti
 - Unity Hub da **Android Build Support**, **OpenJDK**, **Android SDK & NDK Tools** o‘rnatilganini tekshiring.
-- `Project Settings → Player → Other Settings → Android` da **IL2CPP** va **ARM64** tanlanganini tekshiring.
+- `Project Settings → Player → Other Settings → Android` da **IL2CPP** va **ARMv7 (32-bit)** tanlanganini tekshiring.
 - `Logs/AndroidBuild.log` faylini ochib xatoni o‘qing.
 
 ### Unity paketlarini yuklamayapti
