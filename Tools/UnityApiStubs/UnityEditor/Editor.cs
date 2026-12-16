@@ -160,12 +160,6 @@ namespace UnityEditor
         Minimal = 4
     }
 
-    public readonly struct NamedBuildTarget
-    {
-        public static readonly NamedBuildTarget Android = new NamedBuildTarget();
-        public static readonly NamedBuildTarget Standalone = new NamedBuildTarget();
-    }
-
     public struct BuildPlayerOptions
     {
         public string[] scenes;
@@ -213,11 +207,11 @@ namespace UnityEditor
         {
         }
 
-        public static void SetScriptingBackend(NamedBuildTarget target, ScriptingImplementation backend)
+        public static void SetScriptingBackend(Build.NamedBuildTarget target, ScriptingImplementation backend)
         {
         }
 
-        public static void SetManagedStrippingLevel(NamedBuildTarget target, ManagedStrippingLevel level)
+        public static void SetManagedStrippingLevel(Build.NamedBuildTarget target, ManagedStrippingLevel level)
         {
         }
 
@@ -227,5 +221,14 @@ namespace UnityEditor
 
             public static AndroidSdkVersions minSdkVersion { get; set; }
         }
+    }
+}
+
+namespace UnityEditor.Build
+{
+    public readonly struct NamedBuildTarget
+    {
+        public static readonly NamedBuildTarget Android = new NamedBuildTarget();
+        public static readonly NamedBuildTarget Standalone = new NamedBuildTarget();
     }
 }

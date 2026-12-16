@@ -131,11 +131,8 @@ namespace UF.Tests
             frontEnd.ShowPlayMenu();
             typeof(FrontEndHud).GetField("playIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .SetValue(frontEnd, 1);
-            Input.ResetInput();
-            Input.SimulateKeyDown(KeyCode.Return);
-            typeof(FrontEndHud).GetMethod("HandlePlayMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            typeof(FrontEndHud).GetMethod("ConfirmPlaySelection", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .Invoke(frontEnd, null);
-            Input.SimulateKeyUp(KeyCode.Return);
 
             Assert.AreEqual(1, selected);
         }
