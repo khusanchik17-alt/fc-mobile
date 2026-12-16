@@ -135,6 +135,12 @@ build_apk() {
     "$unity" -batchmode -nographics -projectPath "$ROOT" \
         -executeMethod UF.Editor.BuildCommands.BuildAndroid \
         -quit -logFile "$ROOT/Logs/AndroidBuild.log"
+
+    if [ ! -f "$ROOT/Builds/Android/UltimateFootball.apk" ]; then
+        fail "Unity finished but Builds/Android/UltimateFootball.apk was not created. Check Logs/AndroidBuild.log."
+        return 1
+    fi
+
     ok "Android APK: $ROOT/Builds/Android/UltimateFootball.apk"
 }
 

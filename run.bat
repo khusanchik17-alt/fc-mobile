@@ -109,6 +109,10 @@ if not exist "%CD%\Builds\Android" mkdir "%CD%\Builds\Android"
 echo [run] Building Android APK...
 "%UNITY%" -batchmode -nographics -projectPath "%CD%" -executeMethod UF.Editor.BuildCommands.BuildAndroid -quit -logFile "%CD%\Logs\AndroidBuild.log"
 if errorlevel 1 exit /b 1
+if not exist "%CD%\Builds\Android\UltimateFootball.apk" (
+    echo [error] Unity finished but the APK was not created. Check Logs\AndroidBuild.log.
+    exit /b 1
+)
 echo [ok] Android APK: %CD%\Builds\Android\UltimateFootball.apk
 exit /b 0
 
