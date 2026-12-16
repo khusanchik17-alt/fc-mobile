@@ -330,18 +330,29 @@ Natija:
 Builds/Android/UltimateFootball.apk
 ```
 
-### 3. GitHub Actions orqali
+### 3. GitHub Actions orqali (APK fayli shu yerda yaratiladi)
 
-`.github/workflows/android-apk.yml` workflow’i:
+`.github/workflows/android-apk.yml` repozitoriydagi `Assets/`, `Packages/` va `ProjectSettings/` fayllaridan Unity yordamida APK yaratadi:
 
-- `config-check` — `./run.sh check` va `./run.sh build-check` ni ishga tushiradi.
-- `build-apk` — Unity `6000.0.61f1`, Android ARM64 va IL2CPP bilan `UF.Editor.BuildCommands.BuildAndroid` orqali APK yaratadi.
-- Workflow real APK mavjudligini, ZIP integrity va SHA-256 qiymatini tekshiradi; natija run summary’da ko‘rsatiladi.
-- `UltimateFootball.apk` fayli `UltimateFootball-Android-APK` artifact sifatida yuklanadi.
+- `config-check` — `./run.sh check` va `./run.sh build-check` tekshiruvlari.
+- `build-apk` — Unity `6000.0.61f1`, Android ARM64 + IL2CPP, `UF.Editor.BuildCommands.BuildAndroid` orqali `Builds/Android/UltimateFootball.apk` hosil qiladi.
+- APK mavjudligi, ZIP butunligi va `lib/arm64-v8a/libil2cpp.so` tekshiriladi; o‘lcham va SHA-256 run summary’da ko‘rsatiladi.
+- `UltimateFootball.apk` **UltimateFootball-Android-APK** artifact sifatida yuklanadi (30 kun saqlanadi).
+- `v*` tag yoki `publish_release` belgilansa, APK GitHub Release’ga ham biriktiriladi.
 
-Unity Personal License uchun `UNITY_EMAIL` va `UNITY_PASSWORD` repository secret’lari kerak; kompyuter va `.ulf` fayli shart emas. GameCI CLI `v0.1.82` Unity licensing client orqali Personal seat oladi va build oxirida qaytaradi. Keystore parametrlari ixtiyoriy: `ANDROID_KEYSTORE_NAME`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
+> Unity litsenziyasisiz hech qanday CI haqiqiy Unity APK yarata olmaydi — bu kod bilan emas, Unity hisobi bilan bog‘liq. Unity Personal uchun qo‘lda `.alf/.ulf` aktivatsiya olib tashlangan; CI Unity ID email + paroli bilan vaqtinchalik Personal seat oladi va build oxirida qaytaradi (yoki `UNITY_SERIAL` / `UNITY_LICENSE` ishlatiladi). Kompyuter va Unity Hub shart emas.
 
-Workflow’ni qo‘lda ishga tushirish:
+**Bir marta sozlash:**
+
+1. `https://id.unity.com` da Unity ID yarating yoki hisobga kiring. **Parolli login** bo‘lishi shart — Google / Apple / Facebook orqali kirishda parol bo‘lmaydi va CI kira olmaydi.
+2. `https://id.unity.com` → **Security** → **Two-factor authentication** ni o‘chiring. Headless CI 2FA kodini kiritolmaydi.
+3. Unity yuborgan **new device / verify your email** xatini tasdiqlang (hosted runner IP manzili har run’da o‘zgaradi).
+4. GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `UNITY_EMAIL` — Unity ID email manzili
+   - `UNITY_PASSWORD` — Unity ID paroli
+5. Ixtiyoriy: `UNITY_SERIAL` (Plus/Pro serial), `UNITY_LICENSE` (`.ulf` fayli mazmuni), `ANDROID_KEYSTORE_NAME`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS` (release imzolash). Ularsiz APK Unity debug keystore bilan imzolanadi va o‘rnatish mumkin bo‘ladi.
+
+**APK olish:**
 
 ```bash
 gh auth login
@@ -352,9 +363,15 @@ gh run watch
 gh run download --name UltimateFootball-Android-APK
 ```
 
-`UNITY_EMAIL` va `UNITY_PASSWORD` qiymatlariga Unity ID login ma’lumotlarini kiriting. Unity hisobini `https://id.unity.com` saytida telefonda ham yaratish mumkin. Parol faqat GitHub Secrets’da saqlanishi kerak, loyiha kodiga yozilmaydi. Repository’ga `origin` remote sozlangan va login qilingan bo‘lishi shart. `gh run watch` o‘rniga so‘nggi run URL’ni ochib, **Run workflow** natijasini kuzatish ham mumkin.
+Yoki brauzerda: **Actions → Android APK → Run workflow → Run workflow**. Build taxminan 10–25 daqiqa davom etadi. Tugagach, run sahifasidagi **Artifacts → UltimateFootball-Android-APK** arxivini yuklab oling — ichida `UltimateFootball.apk` bo‘ladi.
 
-> Workflow Unity o‘rnatilmagan muhitda lokal APK yaratmaydi. Real APK faqat GitHub Actions’da Unity litsenziyasi va Android Build Support bilan yaratiladi. Workflow’ning tayyorligi APK yaratilganini anglatmaydi.
+**Qo‘shimcha:**
+
+- Tag bilan Release: `git tag v1.0.0 && git push origin v1.0.0`. Qo‘lda ishga tushirishda **publish_release** katagini belgilash ham `apk-<run number>` Release’ini yaratadi.
+- Har push’da avtomatik build kerak bo‘lsa, repo **Variables** bo‘limiga `APK_ON_PUSH=true` qo‘shing. Aks holda workflow faqat qo‘lda va `v*` tag’larida ishlaydi (har push’da litsenziya xatosi chiqmasligi uchun).
+- `version_code` maydoni APK’ning `versionCode` qiymatini belgilaydi.
+
+**Ko‘p uchraydigan xato:** `Unity rejected the account credentials, or wants a second factor` — Unity ID paroli noto‘g‘ri, 2FA yoqilgan, social login ishlatilgan yoki yangi qurilma tasdiqlanmagan. Yuqoridagi 1–4-qadamlarni bajaring, secret’larni yangilang va workflow’ni qayta ishga tushiring. Run summary’da aniq ko‘rsatma chiqadi. Bu xatolik loyiha kodi bilan tuzatilmaydi.
 
 ### 4. Qurilmaga o‘rnatish
 
