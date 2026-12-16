@@ -23,7 +23,7 @@ namespace UnityEngine
         public float bounciness { get; set; }
         public float dynamicFriction { get; set; }
         public float staticFriction { get; set; }
-        public PhysicsMaterialCombine bouncinessCombine { get; set; }
+        public PhysicsMaterialCombine bounceCombine { get; set; }
         public PhysicsMaterialCombine frictionCombine { get; set; }
 
         public PhysicsMaterial()
@@ -456,7 +456,7 @@ namespace UnityEngine
             Matrix4x4[] matrices,
             int count,
             MaterialPropertyBlock properties,
-            CastShadows castShadows,
+            ShadowCastingMode castShadows,
             bool receiveShadows)
         {
         }

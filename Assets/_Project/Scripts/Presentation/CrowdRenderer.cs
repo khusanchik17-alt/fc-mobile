@@ -54,7 +54,7 @@ namespace UF.Presentation
                     batch.Matrices,
                     batch.Matrices.Length,
                     batch.Properties,
-                    CastShadows.Off,
+                    ShadowCastingMode.Off,
                     false);
             }
         }
