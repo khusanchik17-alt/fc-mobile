@@ -339,19 +339,21 @@ Builds/Android/UltimateFootball.apk
 - Workflow real APK mavjudligini, ZIP integrity va SHA-256 qiymatini tekshiradi; natija run summary’da ko‘rsatiladi.
 - `UltimateFootball.apk` fayli `UltimateFootball-Android-APK` artifact sifatida yuklanadi.
 
-Unity litsenziyasi `UNITY_LICENSE` secret’ida saqlanishi kerak. Keystore parametrlari ixtiyoriy: `ANDROID_KEYSTORE_NAME`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
+Unity Personal License uchun `UNITY_LICENSE`, `UNITY_EMAIL` va `UNITY_PASSWORD` repository secret’lari kerak. Keystore parametrlari ixtiyoriy: `ANDROID_KEYSTORE_NAME`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`.
 
 Workflow’ni qo‘lda ishga tushirish:
 
 ```bash
 gh auth login
 gh secret set UNITY_LICENSE
+gh secret set UNITY_EMAIL
+gh secret set UNITY_PASSWORD
 gh workflow run android-apk.yml
 gh run watch
 gh run download --name UltimateFootball-Android-APK
 ```
 
-`UNITY_LICENSE` ga Unity `.ulf` litsenziya faylinining to‘liq matnini kiriting. Repository’ga `origin` remote sozlangan va login qilingan bo‘lishi shart. `gh run watch` o‘rniga so‘nggi run URL’ni ochib, **Run workflow** natijasini kuzatish ham mumkin.
+`UNITY_LICENSE` ga Unity `.ulf` litsenziya faylining to‘liq matnini kiriting. Unity Hub’da hisobga kirib, **Preferences → Licenses → Add → Get a free personal license** orqali bepul Personal litsenziyani faollashtiring. Rasmiy GameCI ko‘rsatmasi: `https://game.ci/docs/github/activation/`. Repository’ga `origin` remote sozlangan va login qilingan bo‘lishi shart. `gh run watch` o‘rniga so‘nggi run URL’ni ochib, **Run workflow** natijasini kuzatish ham mumkin.
 
 > Workflow Unity o‘rnatilmagan muhitda lokal APK yaratmaydi. Real APK faqat GitHub Actions’da Unity litsenziyasi va Android Build Support bilan yaratiladi. Workflow’ning tayyorligi APK yaratilganini anglatmaydi.
 
