@@ -36,7 +36,7 @@ O‘yin uchta rejimni o‘z ichiga oladi:
 
 ### O‘yinchi AI
 - Jamoa darajasidagi `TeamBrain`: pozitsion shakl, bosimchi va ikkinchi bosimchi tayinlash, himoya chizig‘i.
-- Individual `PlayerBrain`: to‘p bilan harakat, pas tanlash, zarba, himoya, erkin to‘pni olish, hujumkor yugurish.
+- Individual `PlayerBrain`: to‘p bilan harakat, pas tanlash, keng qanotdan kross, zarba, himoya, erkin to‘pni olish, hujumkor yugurish.
 - Darvozabon AI: burchakni toraytirish, penalti maydonchaga chiqish, sho‘ng‘ish, to‘pni qaytarish va darvozadan uzatish.
 - Qiyinchilik darajasiga qarab AI reaksiya tezligi, pas/ Zarba aniqligi va bosim intensivligi o‘zgaradi.
 

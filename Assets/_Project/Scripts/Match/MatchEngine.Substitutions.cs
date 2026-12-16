@@ -143,6 +143,11 @@ namespace UF.Match
                 }
 
                 PlayerAgent tired = FindTiredPlayer(team);
+                if (tired == null && team.Goalkeeper != null && team.Goalkeeper.Stamina < 0.3f)
+                {
+                    tired = team.Goalkeeper;
+                }
+
                 if (tired == null)
                 {
                     continue;

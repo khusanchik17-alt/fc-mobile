@@ -219,8 +219,13 @@ namespace UF.Tools
             Require(engine.GetTeam(1).SubsLeft == 3, "away side should have three substitutions");
 
             CheckSubstitutions(engine);
-            CheckMatchLoop(engine, ball);
+            CheckCrossing(engine);
+            CheckAutoSubstitution(engine);
             engine.DestroyMatch();
+
+            MatchEngine loopEngine = CreateEngine(out Ball loopBall);
+            CheckMatchLoop(loopEngine, loopBall);
+            loopEngine.DestroyMatch();
         }
 
         private static void CheckSubstitutions(MatchEngine engine)
@@ -298,6 +303,75 @@ namespace UF.Tools
             Require(!engine.SubstitutePlayer(anotherOutfield, goalkeeperReplacement), "goalkeeper should not replace an outfield player");
         }
 
+        private static void CheckCrossing(MatchEngine engine)
+        {
+            TeamState home = engine.GetTeam(0);
+            PlayerAgent crosser = null;
+
+            for (int playerIndex = 0; playerIndex < home.Players.Count; playerIndex++)
+            {
+                PlayerAgent candidate = home.Players[playerIndex];
+                if (!candidate.IsGoalkeeper && Mathf.Abs(candidate.Position.z) > 12f)
+                {
+                    crosser = candidate;
+                    break;
+                }
+            }
+
+            if (crosser == null)
+            {
+                for (int playerIndex = 0; playerIndex < home.Players.Count && crosser == null; playerIndex++)
+                {
+                    if (!home.Players[playerIndex].IsGoalkeeper)
+                    {
+                        crosser = home.Players[playerIndex];
+                    }
+                }
+            }
+
+            Require(crosser != null, "home side should have a crosser");
+            engine.TakePossession(crosser);
+            Vector3 target = engine.AttackGoal(0) - new Vector3(6f, 0f, 0f);
+            Require(engine.TryCross(crosser, target), "wide cross should be taken");
+            Require(home.Crosses == 1, "cross should be recorded in team statistics");
+        }
+
+        private static void CheckAutoSubstitution(MatchEngine engine)
+        {
+            engine.StartMatch();
+
+            MethodInfo fixedUpdate = typeof(MatchEngine).GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+            for (int step = 0; step < 60; step++)
+            {
+                fixedUpdate.Invoke(engine, null);
+            }
+
+            Require(engine.Phase == MatchPhase.InPlay, "auto-substitution check should start in play");
+
+            TeamState home = engine.GetTeam(0);
+            PlayerAgent tired = null;
+            for (int playerIndex = 0; playerIndex < home.Players.Count && tired == null; playerIndex++)
+            {
+                if (!home.Players[playerIndex].IsGoalkeeper)
+                {
+                    tired = home.Players[playerIndex];
+                }
+            }
+
+            Require(tired != null, "auto-substitution check needs an outfield player");
+            int previousSubs = home.SubsLeft;
+            int previousBench = home.Bench.Count;
+            typeof(PlayerAgent).GetProperty("Stamina").SetValue(tired, 0.2f);
+            typeof(MatchClock).GetProperty("MatchMinutes").SetValue(engine.Clock, 60f);
+
+            MethodInfo updateSubstitutions = typeof(MatchEngine).GetMethod("UpdateSubstitutions", BindingFlags.Instance | BindingFlags.NonPublic);
+            Require(updateSubstitutions != null, "UpdateSubstitutions should exist");
+            updateSubstitutions.Invoke(engine, new object[] { 2f });
+
+            Require(home.SubsLeft == previousSubs - 1, "AI should make an automatic substitution");
+            Require(home.Bench.Count == previousBench - 1, "used substitute should leave the bench");
+        }
+
         private static void CheckMatchLoop(MatchEngine engine, Ball ball)
         {
             engine.StartMatch();
@@ -321,7 +395,8 @@ namespace UF.Tools
                     Console.WriteLine("  t=" + (step * DeltaTime).ToString("F1") + "s phase=" + engine.Phase +
                                       " score=" + engine.Score[0] + "-" + engine.Score[1] +
                                       " passes=" + engine.GetTeam(0).Passes + "/" + engine.GetTeam(1).Passes +
-                                      " shots=" + engine.GetTeam(0).Shots + "/" + engine.GetTeam(1).Shots);
+                                      " shots=" + engine.GetTeam(0).Shots + "/" + engine.GetTeam(1).Shots +
+                                      " crosses=" + engine.GetTeam(0).Crosses + "/" + engine.GetTeam(1).Crosses);
                 }
             }
 

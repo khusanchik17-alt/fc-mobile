@@ -24,6 +24,7 @@ namespace UF.Match
         public int Corners;
         public int Offsides;
         public int Passes;
+        public int Crosses;
         public int Tackles;
         public float PossessionSeconds;
         public int YellowCards;
@@ -40,6 +41,7 @@ namespace UF.Match
             Corners = 0;
             Offsides = 0;
             Passes = 0;
+            Crosses = 0;
             Tackles = 0;
             PossessionSeconds = 0f;
             YellowCards = 0;

@@ -459,6 +459,45 @@ namespace UF.Match
             StartCoroutine(GoalCelebrationRoutine(1 - teamIndex));
         }
 
+
+        /// <summary>
+        /// Whips a cross from a wide area into the penalty box. The target is the best central
+        /// runner rather than an exact feet position, so the cross can be attacked in the air.
+        /// </summary>
+        public bool TryCross(PlayerAgent crosser, Vector3 targetPoint)
+        {
+            if (crosser == null || Ball == null || BallOwner != crosser || crosser.IsStunned || crosser.ActionCooldown > 0f)
+            {
+                return false;
+            }
+
+            Vector3 start = Ball.Position;
+            Vector3 direction = targetPoint - start;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 4f)
+            {
+                return false;
+            }
+
+            float distance = direction.magnitude;
+            direction.Normalize();
+
+            float accuracy = Mathf.Clamp01(crosser.Definition.PassingAccuracy + AiAccuracyBonus(crosser.TeamIndex));
+            float errorDegrees = (1f - accuracy) * 14f * UnityEngine.Random.Range(-1f, 1f);
+            direction = Quaternion.Euler(0f, errorDegrees, 0f) * direction;
+
+            float speed = Mathf.Clamp(12f + distance * 0.35f, 14f, 24f);
+            float loft = Mathf.Clamp(0.22f + distance * 0.004f, 0.22f, 0.34f);
+            Vector3 velocity = direction * speed + Vector3.up * (speed * loft);
+
+            RecordOffsideSnapshot(crosser.TeamIndex);
+            crosser.ActionCooldown = 0.7f;
+            crosser.PlayAction(PlayerAction.Pass, 0.5f);
+            ReleaseBall(crosser, velocity, Vector3.up * UnityEngine.Random.Range(-8f, 8f));
+            teams[crosser.TeamIndex].Crosses++;
+            return true;
+        }
+
         private System.Collections.IEnumerator GoalCelebrationRoutine(int concedingTeam)
         {
             yield return new WaitForSeconds(3.4f);

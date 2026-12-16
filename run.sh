@@ -62,9 +62,9 @@ find_unity_editor() {
         "/opt/unity/editor/Unity" \
         "/opt/unity/Editor/Unity" \
         "/usr/share/unity/editor/Unity" \
-        "/Applications/Unity/Hub/Editor/*/Unity.app/Contents/MacOS/Unity" \
-        "$HOME/Unity/Hub/Editor/*/Editor/Unity" \
-        "/c/Program Files/Unity/Hub/Editor/*/Editor/Unity.exe" \
+        "/Applications/Unity/Hub/Editor/"*/Unity.app/Contents/MacOS/Unity \
+        "$HOME/Unity/Hub/Editor/"*/Editor/Unity \
+        "/c/Program Files/Unity/Hub/Editor/"*/Editor/Unity.exe \
         "/c/Program Files/Unity/Editor/Unity.exe"; do
         if [ -x "$candidate" ]; then
             echo "$candidate"
@@ -155,7 +155,7 @@ clean_project() {
 }
 
 show_help() {
-    sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 command="${1:-check}"

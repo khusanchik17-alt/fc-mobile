@@ -111,6 +111,17 @@ namespace UF.AI
 
             bool central = Mathf.Abs(agent.Position.z) < 20f;
             bool inRange = distanceToGoal < 27f && central;
+            bool wide = Mathf.Abs(agent.Position.z) > GameConstants.HalfWidth * 0.55f;
+
+            if (wide && distanceToGoal < 38f && agent.ActionCooldown <= 0f)
+            {
+                Vector3 crossTarget = FindCrossTarget(match);
+                if (crossTarget.sqrMagnitude > 0.01f && match.TryCross(agent, crossTarget))
+                {
+                    target = agent.Position;
+                    return;
+                }
+            }
 
             if (inRange && agent.ActionCooldown <= 0f)
             {
@@ -237,6 +248,48 @@ namespace UF.AI
             target = team.DefensiveTarget(agent, match);
             float distanceToTarget = Vector3.Distance(agent.Position, target);
             sprint = distanceToTarget > 13f && agent.Stamina > 0.1f;
+        }
+
+        private Vector3 FindCrossTarget(MatchEngine match)
+        {
+            TeamState ownTeam = match.GetTeam(agent.TeamIndex);
+            PlayerAgent best = null;
+            float bestScore = float.MinValue;
+            Vector3 goal = match.AttackGoal(agent.TeamIndex);
+
+            for (int i = 0; i < ownTeam.Players.Count; i++)
+            {
+                PlayerAgent candidate = ownTeam.Players[i];
+                if (candidate == agent || !candidate.IsActive || candidate.SentOff || candidate.IsGoalkeeper)
+                {
+                    continue;
+                }
+
+                float distanceToGoal = Vector3.Distance(candidate.Position, goal);
+                if (distanceToGoal > 26f)
+                {
+                    continue;
+                }
+
+                float central = 1f - Mathf.Clamp01(Mathf.Abs(candidate.Position.z) / 20f);
+                float score = central * 10f - distanceToGoal * 0.2f + candidate.Definition.rating * 0.05f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = candidate;
+                }
+            }
+
+            if (best == null)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 target = best.Position + best.Velocity * 0.35f;
+            target.z = Mathf.Clamp(target.z, -12f, 12f);
+            target.x = Mathf.Clamp(target.x, -GameConstants.HalfLength + 3f, GameConstants.HalfLength - 3f);
+            target.y = 0f;
+            return target;
         }
 
         public PlayerAgent FindBestPassTarget(MatchEngine match, bool throughBall)
