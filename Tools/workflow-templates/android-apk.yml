@@ -1,0 +1,257 @@
+name: Android APK
+
+# Assets/, Packages/ va ProjectSettings/ ichidagi Unity o'yin fayllaridan
+# o'rnatish mumkin bo'lgan Android APK yaratadi.
+# APK har bir run'ning Artifacts bo'limiga yuklanadi; v* tag yoki qo'lda
+# "publish_release" belgilansa, GitHub Release'ga ham biriktiriladi.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android versionCode (butun son)"
+        required: false
+        default: "1"
+      publish_release:
+        description: "APK ni GitHub Release sifatida ham chop etish"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+# Bitta Unity Personal seat bir vaqtda faqat bitta build uchun ishlaydi.
+# Bekor qilish o'chirilgan: jarayon o'rtasida to'xtatilsa, litsenziya o'rni
+# (seat) qaytarilmay qolishi va keyingi runlar ishlamasligi mumkin.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  config-check:
+    name: Validate Android build configuration
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      vars.APK_ON_PUSH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Make helper scripts executable
+        run: chmod +x run.sh Tools/*.sh
+
+      - name: Run semantic and headless gameplay checks
+        run: ./run.sh check
+
+      - name: Validate Android build configuration
+        run: ./run.sh build-check
+
+  build-apk:
+    name: Build Android APK (ARM64, IL2CPP)
+    needs: config-check
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      vars.APK_ON_PUSH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify Unity license configuration
+        id: license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          set -euo pipefail
+
+          method="none"
+          if [ -n "${UNITY_LICENSE:-}" ]; then
+            method="license file (.ulf)"
+          elif [ -n "${UNITY_SERIAL:-}" ] && [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
+            method="serial (Plus/Pro)"
+          elif [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
+            method="personal (Unity ID email + password)"
+          fi
+
+          if [ "$method" = "none" ]; then
+            {
+              echo "## Unity litsenziyasi topilmadi"
+              echo
+              echo "Unity loyihasidan APK yaratish uchun Unity Editor litsenziyasi shart."
+              echo "Repository → Settings → Secrets and variables → Actions bo'limiga"
+              echo "\`UNITY_EMAIL\` va \`UNITY_PASSWORD\` qo'shing (Unity ID, 2FA o'chiq bo'lishi kerak)."
+              echo "Yoki \`UNITY_SERIAL\` (Plus/Pro) / \`UNITY_LICENSE\` (.ulf) bering."
+              echo "Batafsil: README.md → 'GitHub Actions orqali APK olish'."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Unity litsenziyasi yo'q::UNITY_EMAIL + UNITY_PASSWORD (yoki UNITY_SERIAL / UNITY_LICENSE) secret'larini qo'shing."
+            exit 1
+          fi
+
+          echo "Unity activation method: $method"
+          echo "method=$method" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Android APK"
+            echo
+            echo "- Unity aktivatsiya usuli: \`$method\`"
+            echo "- Unity versiyasi: \`6000.0.61f1\`"
+            echo "- Target: Android ARM64, IL2CPP, minSdk 26"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check Unity secret formatting
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Qiymatlarning o'zini emas, faqat uzunligini chiqaramiz (secret oshkor bo'lmaydi).
+          echo "UNITY_EMAIL uzunligi: ${#UNITY_EMAIL} belgi"
+          echo "UNITY_PASSWORD uzunligi: ${#UNITY_PASSWORD} belgi"
+          if [[ "${UNITY_EMAIL}" == *$'\n'* || "${UNITY_EMAIL}" =~ ^[[:space:]]|[[:space:]]$ ]]; then
+            echo "::warning::UNITY_EMAIL boshida/oxirida bo'shliq yoki yangi satir bor. Secret'ni qayta yozing."
+          fi
+          if [[ "${UNITY_PASSWORD}" == *$'\n'* || "${UNITY_PASSWORD}" =~ ^[[:space:]]|[[:space:]]$ ]]; then
+            echo "::warning::UNITY_PASSWORD boshida/oxirida bo'shliq yoki yangi satir (\\n) bor. printf '%s' 'PAROL' | gh secret set UNITY_PASSWORD bilan qayta yozing."
+          fi
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json', 'Assets/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+
+      - name: Build with Unity 6000.0.61f1
+        id: build
+        uses: game-ci/unity-builder@v6.0.1
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          targetPlatform: Android
+          unityVersion: 6000.0.61f1
+          cliVersion: v0.1.82
+          projectPath: .
+          buildName: UltimateFootball
+          buildsPath: Builds
+          buildMethod: UF.Editor.BuildCommands.BuildAndroid
+          androidExportType: androidPackage
+          androidVersionCode: ${{ inputs.version_code || '1' }}
+          androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          chownFilesTo: runner
+
+      - name: Explain build failure
+        if: failure() && steps.build.outcome == 'failure'
+        run: |
+          {
+            echo
+            echo "## Build muvaffaqiyatsiz tugadi"
+            echo
+            echo "Logda \`Unity rejected the account credentials, or wants a second factor\`"
+            echo "bo'lsa, muammo kodda emas, Unity hisobida:"
+            echo
+            echo "1. \`UNITY_EMAIL\` / \`UNITY_PASSWORD\` to'g'ri va **parolli Unity ID** ekanini tekshiring"
+            echo "   (Google / Apple / Facebook orqali kirishda parol bo'lmaydi)."
+            echo "2. https://id.unity.com → Security → **Two-factor authentication** ni o'chiring."
+            echo "3. Unity yuborgan **new device / verify your email** xatini tasdiqlang."
+            echo "4. Secret'larni yangilab, workflow'ni qayta ishga tushiring."
+            echo
+            echo "Batafsil: README.md → 'GitHub Actions orqali APK olish'."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify APK package
+        run: |
+          set -euo pipefail
+          apk="Builds/Android/UltimateFootball.apk"
+          if [ ! -s "$apk" ]; then
+            echo "::error title=APK not created::Unity finished without producing $apk."
+            find Builds build -maxdepth 4 -type f -print 2>/dev/null || true
+            exit 1
+          fi
+
+          unzip -t "$apk" >/dev/null
+          unzip -Z1 "$apk" | grep -qx "AndroidManifest.xml"
+          unzip -Z1 "$apk" | grep -qx "lib/arm64-v8a/libil2cpp.so"
+          echo "APK_PATH=$apk" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$(du -h "$apk" | cut -f1)" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "Verified APK: $apk ($(du -h "$apk" | cut -f1))"
+          sha256sum "$apk"
+
+      - name: Write build summary
+        run: |
+          {
+            echo
+            echo "## Tayyor APK"
+            echo
+            echo "- Fayl: \`UltimateFootball.apk\`"
+            echo "- Arxitektura: ARM64"
+            echo "- Scripting backend: IL2CPP"
+            echo "- Minimum Android: API 26 (Android 8.0)"
+            echo "- O'lcham: \`${APK_SIZE}\`"
+            echo "- SHA-256: \`${APK_SHA256}\`"
+            echo
+            echo "Yuklab olish: ushbu run'ning **Artifacts** bo'limidagi"
+            echo "**UltimateFootball-Android-APK** arxivi."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UltimateFootball-Android-APK
+          path: Builds/Android/UltimateFootball.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="Builds/Android/UltimateFootball.apk"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="apk-${GITHUB_RUN_NUMBER}"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --clobber
+          else
+            gh release create "$tag" "$apk" \
+              --target "$GITHUB_SHA" \
+              --title "Ultimate Football $tag" \
+              --generate-notes
+          fi
+
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
