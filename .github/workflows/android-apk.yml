@@ -68,7 +68,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       startsWith(github.ref, 'refs/tags/v') ||
       vars.APK_ON_PUSH == 'true'
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 120
     permissions:
       contents: write
@@ -102,16 +102,18 @@ jobs:
               echo
               echo "Unity loyihasidan APK yaratish uchun Unity Editor litsenziyasi shart."
               echo "Repository → Settings → Secrets and variables → Actions bo'limiga"
-              echo "\`UNITY_EMAIL\` va \`UNITY_PASSWORD\` qo'shing (Unity ID, 2FA o'chiq bo'lishi kerak)."
+              echo "\`UNITY_EMAIL\` va \`UNITY_PASSWORD\` qo'shing."
               echo "Yoki \`UNITY_SERIAL\` (Plus/Pro) / \`UNITY_LICENSE\` (.ulf) bering."
-              echo "Batafsil: README.md → 'GitHub Actions orqali APK olish'."
+              echo "Batafsil: README.md → GitHub Actions orqali APK olish."
             } >> "$GITHUB_STEP_SUMMARY"
+
             echo "::error title=Unity litsenziyasi yo'q::UNITY_EMAIL + UNITY_PASSWORD (yoki UNITY_SERIAL / UNITY_LICENSE) secret'larini qo'shing."
             exit 1
           fi
 
           echo "Unity activation method: $method"
           echo "method=$method" >> "$GITHUB_OUTPUT"
+
           {
             echo "## Android APK"
             echo
@@ -126,14 +128,17 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           set -euo pipefail
-          # Qiymatlarning o'zini emas, faqat uzunligini chiqaramiz (secret oshkor bo'lmaydi).
+
+          # Secret qiymatlarining o'zi chiqarilmaydi.
           echo "UNITY_EMAIL uzunligi: ${#UNITY_EMAIL} belgi"
           echo "UNITY_PASSWORD uzunligi: ${#UNITY_PASSWORD} belgi"
+
           if [[ "${UNITY_EMAIL}" == *$'\n'* || "${UNITY_EMAIL}" =~ ^[[:space:]]|[[:space:]]$ ]]; then
-            echo "::warning::UNITY_EMAIL boshida/oxirida bo'shliq yoki yangi satir bor. Secret'ni qayta yozing."
+            echo "::warning::UNITY_EMAIL boshida yoki oxirida bo'shliq/yangi satr bor."
           fi
+
           if [[ "${UNITY_PASSWORD}" == *$'\n'* || "${UNITY_PASSWORD}" =~ ^[[:space:]]|[[:space:]]$ ]]; then
-            echo "::warning::UNITY_PASSWORD boshida/oxirida bo'shliq yoki yangi satir (\\n) bor. printf '%s' 'PAROL' | gh secret set UNITY_PASSWORD bilan qayta yozing."
+            echo "::warning::UNITY_PASSWORD boshida yoki oxirida bo'shliq/yangi satr bor."
           fi
 
       - name: Cache Unity Library
@@ -166,7 +171,6 @@ jobs:
           androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME }}
           androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS }}
-          chownFilesTo: runner
 
       - name: Explain build failure
         if: failure() && steps.build.outcome == 'failure'
@@ -175,22 +179,18 @@ jobs:
             echo
             echo "## Build muvaffaqiyatsiz tugadi"
             echo
-            echo "Logda \`Unity rejected the account credentials, or wants a second factor\`"
-            echo "bo'lsa, muammo kodda emas, Unity hisobida:"
+            echo "Unity build bosqichi xato bilan yakunlandi."
+            echo "Xatoning aniq sababi Build with Unity logida ko'rsatilgan."
             echo
-            echo "1. \`UNITY_EMAIL\` / \`UNITY_PASSWORD\` to'g'ri va **parolli Unity ID** ekanini tekshiring"
-            echo "   (Google / Apple / Facebook orqali kirishda parol bo'lmaydi)."
-            echo "2. https://id.unity.com → Security → **Two-factor authentication** ni o'chiring."
-            echo "3. Unity yuborgan **new device / verify your email** xatini tasdiqlang."
-            echo "4. Secret'larni yangilab, workflow'ni qayta ishga tushiring."
-            echo
-            echo "Batafsil: README.md → 'GitHub Actions orqali APK olish'."
+            echo "Batafsil: README.md → GitHub Actions orqali APK olish."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify APK package
         run: |
           set -euo pipefail
+
           apk="Builds/Android/UltimateFootball.apk"
+
           if [ ! -s "$apk" ]; then
             echo "::error title=APK not created::Unity finished without producing $apk."
             find Builds build -maxdepth 4 -type f -print 2>/dev/null || true
@@ -200,11 +200,20 @@ jobs:
           unzip -t "$apk" >/dev/null
           unzip -Z1 "$apk" | grep -qx "AndroidManifest.xml"
           unzip -Z1 "$apk" | grep -qx "lib/arm64-v8a/libil2cpp.so"
+
+          # macOS uchun shasum, Ubuntu fallback uchun sha256sum.
+          if command -v shasum >/dev/null 2>&1; then
+            apk_sha256="$(shasum -a 256 "$apk" | awk '{print $1}')"
+          else
+            apk_sha256="$(sha256sum "$apk" | awk '{print $1}')"
+          fi
+
           echo "APK_PATH=$apk" >> "$GITHUB_ENV"
           echo "APK_SIZE=$(du -h "$apk" | cut -f1)" >> "$GITHUB_ENV"
-          echo "APK_SHA256=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$apk_sha256" >> "$GITHUB_ENV"
+
           echo "Verified APK: $apk ($(du -h "$apk" | cut -f1))"
-          sha256sum "$apk"
+          echo "$apk_sha256  $apk"
 
       - name: Write build summary
         run: |
@@ -237,7 +246,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+
           apk="Builds/Android/UltimateFootball.apk"
+
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             tag="$GITHUB_REF_NAME"
           else
@@ -253,5 +264,6 @@ jobs:
               --generate-notes
           fi
 
-          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
-          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
+          release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+          echo "Release: $release_url"
+          echo "Release: $release_url" >> "$GITHUB_STEP_SUMMARY"
