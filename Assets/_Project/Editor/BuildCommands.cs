@@ -42,6 +42,7 @@ namespace UF.Editor
             {
                 GraphicsDeviceType.OpenGLES3
             });
+            PlayerSettings.SetMobileMTRendering(NamedBuildTarget.Android, false);
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string outputDirectory = Path.Combine(projectRoot, BuildDirectory);

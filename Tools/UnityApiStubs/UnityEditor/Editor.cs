@@ -217,6 +217,10 @@ namespace UnityEditor
         {
         }
 
+        public static void SetMobileMTRendering(Build.NamedBuildTarget target, bool enable)
+        {
+        }
+
         public static class Android
         {
             public static AndroidArchitecture targetArchitectures { get; set; }

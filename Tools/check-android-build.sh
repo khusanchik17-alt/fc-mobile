@@ -49,6 +49,7 @@ require_contains "Assets/_Project/Editor/BuildCommands.cs" "AndroidArchitecture.
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "ScriptingImplementation.IL2CPP"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "BuildTarget.Android"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "GraphicsDeviceType.OpenGLES3"
+require_contains "Assets/_Project/Editor/BuildCommands.cs" "SetMobileMTRendering(NamedBuildTarget.Android, false)"
 require_not_contains "Assets/_Project/Editor/BuildCommands.cs" "GraphicsDeviceType.Vulkan"
 require_contains "ProjectSettings/ProjectSettings.asset" "m_MobileMTRendering: 0"
 require_contains "Assets/_Project/Editor/ProjectSetup.cs" "RuntimeMaterialBaker.Bake()"
