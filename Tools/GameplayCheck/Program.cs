@@ -4,6 +4,7 @@ using System.Reflection;
 using UF.Core;
 using UF.Data;
 using UF.Match;
+using UF.Presentation;
 using UF.Simulation;
 using UnityEngine;
 
@@ -22,6 +23,8 @@ namespace UF.Tools
             {
                 CheckData();
                 CheckMatchEngine();
+                CheckPresentation();
+                CheckStadium();
                 Console.WriteLine("GAMEPLAY CHECK PASSED");
                 return 0;
             }
@@ -416,6 +419,33 @@ namespace UF.Tools
 
             Require(!float.IsNaN(ball.transform.position.x), "ball position should not be NaN");
             Require(Vector3.Distance(initialBallPosition, ball.transform.position) > 0.01f || possessionChanges > 0, "ball should move or possession should change");
+        }
+
+        private static void CheckPresentation()
+        {
+            Console.WriteLine("Checking runtime HUD and front-end construction...");
+            GameObject hudObject = new GameObject("MatchHud");
+            MatchHud hud = hudObject.AddComponent<MatchHud>();
+            typeof(MatchHud).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(hud, null);
+
+            MatchEngine engine = CreateEngine(out Ball ball);
+            hud.Bind(engine);
+            typeof(MatchHud).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(hud, null);
+            engine.DestroyMatch();
+
+            GameObject frontEndObject = new GameObject("FrontEndHud");
+            FrontEndHud frontEnd = frontEndObject.AddComponent<FrontEndHud>();
+            typeof(FrontEndHud).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(frontEnd, null);
+            frontEnd.ShowMainMenu("CAREER - test", "TOURNAMENT - test");
+        }
+
+        private static void CheckStadium()
+        {
+            Console.WriteLine("Checking procedural 3D stadium construction...");
+            GameObject stadium = StadiumBuilder.Build(TeamCatalog.Get(0), TeamCatalog.Get(1));
+            Require(stadium != null, "stadium should be created");
+            Require(stadium.transform.childCount > 0, "stadium should contain child objects");
+            UnityEngine.Object.Destroy(stadium);
         }
 
         private static MatchEngine CreateEngine(out Ball ball)

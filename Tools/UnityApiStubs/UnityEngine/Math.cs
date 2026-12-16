@@ -58,6 +58,16 @@ namespace UnityEngine
             return (int)Math.Ceiling(value);
         }
 
+        public static int RoundToInt(float value)
+        {
+            return (int)Math.Round(value);
+        }
+
+        public static float Round(float value)
+        {
+            return (float)Math.Round(value);
+        }
+
         public static float Clamp(float value, float min, float max)
         {
             return value < min ? min : (value > max ? max : value);

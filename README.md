@@ -54,7 +54,7 @@ O‘yin uchta rejimni o‘z ichiga oladi:
 - URP uchun maxsus crowd va sky shaderlari.
 
 ### UI va o‘yin oqimi
-- Runtime uGUI: asosiy menyu, klub tanlash, match HUD, radar, xabarlar, pauza, yakuniy natija.
+- Runtime uGUI: asosiy menyu, klub tanlash, match HUD, radar, real-time statistika (possession, zarbalar, paslar, krosslar, burchaklar, xatolar, almashtirishlar), xabarlar, pauza, yakuniy natija.
 - Klub reytingi, tuzilma, qiyinchilik darajasi va formalar.
 - Career jadvali, turnir bracketi va match natijalarini saqlash.
 
@@ -302,7 +302,9 @@ Unity o‘rnatilmagan muhitda ham ishlaydi va quyidagilarni tekshiradi:
 - Career jadvali: 90 o‘yin, 18 tur, har bir klub 18 ta o‘yin.
 - Tournament bracket: chorak final, yarim final, final.
 - Match simulator natijalari taxminiy va deterministik.
-- 11v11 match engine: 22 o‘yinchi, AI paslari, zarbalar, possession va almashtirishlar.
+- 11v11 match engine: 22 o‘yinchi, AI paslari, krosslar, zarbalar, possession va almashtirishlar.
+- Runtime HUD va FrontEnd UI qurilishi (canvas, scoreboard, radar, statistika, menyu).
+- Protsedural 3D stadion qurilishi (maydon, chiziqlar, darvozalar, tribunalar, yoritish, tomoshabinlar).
 
 ### 3. Unity EditMode testlari
 

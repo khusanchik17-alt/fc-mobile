@@ -18,6 +18,7 @@
     <Compile Include="../../Assets/_Project/Scripts/Match/**/*.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Simulation/**/*.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Rendering/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Presentation/**/*.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
 </Project>

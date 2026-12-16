@@ -30,6 +30,7 @@ namespace UF.Presentation
         private Text phaseText;
         private Text shootoutText;
         private Text controlsText;
+        private Text statsText;
         private GameObject controlsObject;
         private GameObject radarObject;
         private Image ballDot;
@@ -79,6 +80,7 @@ namespace UF.Presentation
             radarDots.Clear();
             BuildScoreboard();
             BuildRadar();
+            BuildStats();
             BuildControls();
             BuildNotices();
             BuildPanels();
@@ -135,6 +137,7 @@ namespace UF.Presentation
             }
 
             UpdateRadar();
+            UpdateStats();
 
             if (noticeObject.activeSelf)
             {
@@ -244,6 +247,50 @@ namespace UF.Presentation
             ballDot.rectTransform.anchoredPosition = new Vector2(
                 Mathf.Clamp(engine.Ball.Position.x / GameConstants.HalfLength, -1f, 1f) * halfX,
                 Mathf.Clamp(engine.Ball.Position.z / GameConstants.HalfWidth, -1f, 1f) * halfZ);
+        }
+
+        private void BuildStats()
+        {
+            Image panel = CreatePanel("Stats", matchRoot, new Color(0.015f, 0.03f, 0.055f, 0.78f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 24f), new Vector2(560f, 96f));
+
+            statsText = CreateText("StatsText", panel.transform, 14, TextAnchor.MiddleLeft,
+                new Color(0.86f, 0.92f, 1f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(16f, -10f), new Vector2(528f, 76f));
+            statsText.text = string.Empty;
+        }
+
+        private void UpdateStats()
+        {
+            if (statsText == null || engine == null)
+            {
+                return;
+            }
+
+            TeamState home = engine.GetTeam(0);
+            TeamState away = engine.GetTeam(1);
+            if (home == null || away == null)
+            {
+                return;
+            }
+
+            float totalPossession = home.PossessionSeconds + away.PossessionSeconds;
+            int homePossession = totalPossession > 0.01f
+                ? Mathf.RoundToInt(home.PossessionSeconds / totalPossession * 100f)
+                : 50;
+            int awayPossession = 100 - homePossession;
+
+            statsText.text = string.Format(
+                "POSSESSION   {0}% - {1}%          SUBS   {2} - {3}\n" +
+                "SHOTS   {4} - {5}     ON TARGET   {6} - {7}\n" +
+                "PASSES   {8} - {9}     CROSSES   {10} - {11}\n" +
+                "CORNERS   {12} - {13}     FOULS   {14} - {15}",
+                homePossession, awayPossession, home.SubsLeft, away.SubsLeft,
+                home.Shots, away.Shots, home.ShotsOnTarget, away.ShotsOnTarget,
+                home.Passes, away.Passes, home.Crosses, away.Crosses,
+                home.Corners, away.Corners, home.Fouls, away.Fouls);
         }
 
         private void BuildControls()

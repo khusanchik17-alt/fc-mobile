@@ -23,6 +23,11 @@ namespace UF.Match
                 return false;
             }
 
+            if (IsPenaltyActive || shootoutMode)
+            {
+                return false;
+            }
+
             if (Restarts != null && Restarts.IsPending && (outgoing == Restarts.Taker || outgoing == Restarts.PenaltyTaker))
             {
                 return false;
@@ -125,6 +130,11 @@ namespace UF.Match
 
             substitutionCheckTimer = 2f;
             if (Clock == null || Clock.MatchMinutes < 55f || Phase == MatchPhase.GoalCelebration)
+            {
+                return;
+            }
+
+            if (IsPenaltyActive || shootoutMode)
             {
                 return;
             }

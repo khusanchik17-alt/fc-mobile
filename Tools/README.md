@@ -12,7 +12,8 @@ opening the Unity Editor.
   (excluding the NUnit EditMode tests) as one assembly with `UNITY_EDITOR` defined.
 - `GameplayCheck/` — a headless console smoke test that compiles the gameplay assemblies with the
   stubs and exercises squad selection, formations, career/tournament data, the 11v11 match engine,
-  AI passes/shots, crosses and substitutions.
+  AI passes/shots, crosses, substitutions, runtime HUD/front-end construction and the procedural
+  3D stadium build.
 
 ## Run
 
@@ -37,6 +38,8 @@ dotnet run --project Tools/GameplayCheck/GameplayCheck.csproj -c Release
 - Clubs that cannot field a valid 11-man lineup or a seven-man bench.
 - Career/tournament fixtures with missing clubs or an incorrect number of rounds.
 - Match-engine runtime errors, missing passes/shots, failed substitutions and invalid player state.
+- Runtime errors while building the match HUD, radar, statistics panel, front-end screens or the
+  procedural stadium.
 
 ## Important limitation
 

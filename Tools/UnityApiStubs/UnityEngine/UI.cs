@@ -6,7 +6,7 @@ namespace UnityEngine.UI
 
         public bool raycastTarget { get; set; }
 
-        public RectTransform rectTransform => (RectTransform)transform;
+        public RectTransform rectTransform => GetComponent<RectTransform>();
     }
 
     public class Image : Graphic
