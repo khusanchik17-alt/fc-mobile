@@ -25,7 +25,7 @@ PlayerSettings:
   il2CppCompilerConfiguration: 1
   stripEngineCode: 1
   m_ActiveInputHandler: 0
-  m_MobileMTRendering: 1
+  m_MobileMTRendering: 0
   defaultScreenOrientation: 5
   allowedAutorotateToPortrait: 0
   allowedAutorotateToUpsideDown: 0

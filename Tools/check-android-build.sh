@@ -19,6 +19,14 @@ require_contains() {
     grep -Fq "$pattern" "$file" || fail "$file does not contain '$pattern'"
 }
 
+require_not_contains() {
+    local file="$1"; shift
+    local pattern="$1"; shift
+    if grep -Fq "$pattern" "$file"; then
+        fail "$file must not contain '$pattern'"
+    fi
+}
+
 require_file "ProjectSettings/ProjectVersion.txt"
 require_file "ProjectSettings/ProjectSettings.asset"
 require_file "ProjectSettings/EditorBuildSettings.asset"
@@ -26,6 +34,9 @@ require_file "Assets/_Project/Scenes/Main.unity"
 require_file "Assets/_Project/Editor/BuildCommands.cs"
 require_file "Assets/Plugins/Android/AndroidManifest.xml"
 require_file ".github/workflows/android-apk.yml"
+require_file "Assets/_Project/Editor/RuntimeMaterialBaker.cs"
+require_file "Assets/_Project/Scripts/Presentation/UiFont.cs"
+require_file "Assets/_Project/Resources/Fonts/DejaVuSans.ttf"
 require_file "run.sh"
 
 require_contains "ProjectSettings/ProjectVersion.txt" "m_EditorVersion: 6000.0.61f1"
@@ -37,6 +48,14 @@ require_contains "ProjectSettings/EditorBuildSettings.asset" "Assets/_Project/Sc
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "AndroidArchitecture.ARMv7"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "ScriptingImplementation.IL2CPP"
 require_contains "Assets/_Project/Editor/BuildCommands.cs" "BuildTarget.Android"
+require_contains "Assets/_Project/Editor/BuildCommands.cs" "GraphicsDeviceType.OpenGLES3"
+require_not_contains "Assets/_Project/Editor/BuildCommands.cs" "GraphicsDeviceType.Vulkan"
+require_contains "ProjectSettings/ProjectSettings.asset" "m_MobileMTRendering: 0"
+require_contains "Assets/_Project/Editor/ProjectSetup.cs" "RuntimeMaterialBaker.Bake()"
+require_contains "Assets/_Project/Editor/RuntimeMaterialBaker.cs" "Universal Render Pipeline/Lit"
+require_contains "Assets/_Project/Editor/RuntimeMaterialBaker.cs" "Universal Render Pipeline/Unlit"
+require_contains "Assets/_Project/Scripts/Presentation/FrontEndHud.cs" "UiFont.Resolve()"
+require_contains "Assets/_Project/Scripts/Presentation/MatchHud.cs" "UiFont.Resolve()"
 require_contains "Assets/Plugins/Android/AndroidManifest.xml" "com.unity3d.player.UnityPlayerActivity"
 require_contains "Assets/Plugins/Android/AndroidManifest.xml" "android.intent.category.LAUNCHER"
 require_contains ".github/workflows/android-apk.yml" "game-ci/unity-builder@v6.0.1"
@@ -59,6 +78,9 @@ ok "Unity 6000.0.61f1 project version"
 ok "Android ARMv7 (32-bit) + IL2CPP + minSdk 26"
 ok "Bootstrap scene is in the build settings"
 ok "Android launcher activity is declared"
+ok "URP shaders are kept in the build through baked Resources materials"
+ok "A bundled UI font replaces the editor-only builtin font"
+ok "Android uses OpenGLES3 only and multithreaded rendering is off"
 ok "GitHub Actions Android APK workflow is wired"
 ok "Legacy Input Manager is enabled for MatchInput and VirtualJoystick"
 printf 'ANDROID BUILD CONFIG CHECK PASSED\n'

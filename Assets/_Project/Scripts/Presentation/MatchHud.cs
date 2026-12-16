@@ -232,11 +232,7 @@ namespace UF.Presentation
 
             if (font == null)
             {
-                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                if (font == null)
-                {
-                    font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                }
+                font = UiFont.Resolve();
             }
         }
 

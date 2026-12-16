@@ -243,6 +243,10 @@ namespace UnityEngine
 
     public class MonoBehaviour : Behaviour
     {
+        public static void DontDestroyOnLoad(Object target)
+        {
+        }
+
         public Coroutine StartCoroutine(System.Collections.IEnumerator routine)
         {
             return new Coroutine();
@@ -401,6 +405,10 @@ namespace UnityEngine
 
     public static class Application
     {
+        public delegate void LogCallback(string condition, string stackTrace, LogType type);
+
+        public static event LogCallback logMessageReceived;
+
         public static string persistentDataPath => string.Empty;
 
         public static string dataPath => string.Empty;

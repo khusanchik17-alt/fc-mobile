@@ -266,7 +266,7 @@ namespace UnityEngine
     {
         public static Shader Find(string name)
         {
-            return null;
+            return new Shader();
         }
     }
 
@@ -440,6 +440,8 @@ namespace UnityEngine
     public class Canvas : MonoBehaviour
     {
         public RenderMode renderMode { get; set; }
+        public int sortingOrder { get; set; }
+        public bool overrideSorting { get; set; }
     }
 
     public class CanvasGroup : MonoBehaviour

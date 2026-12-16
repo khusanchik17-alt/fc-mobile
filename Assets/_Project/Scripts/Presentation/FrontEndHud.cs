@@ -234,11 +234,7 @@ namespace UF.Presentation
 
             if (font == null)
             {
-                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                if (font == null)
-                {
-                    font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                }
+                font = UiFont.Resolve();
             }
         }
 
@@ -1107,7 +1103,7 @@ namespace UF.Presentation
 
         private void BuildMainMenu()
         {
-            mainMenuObject = CreatePanel("MainMenu", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            mainMenuObject = CreatePanel("MainMenu", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1150,7 +1146,7 @@ namespace UF.Presentation
 
         private void BuildPlayMenu()
         {
-            playMenuObject = CreatePanel("PlayMenu", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            playMenuObject = CreatePanel("PlayMenu", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1186,7 +1182,7 @@ namespace UF.Presentation
 
         private void BuildCareerHub()
         {
-            careerObject = CreatePanel("CareerHub", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            careerObject = CreatePanel("CareerHub", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1258,7 +1254,7 @@ namespace UF.Presentation
 
         private void BuildTournamentHub()
         {
-            tournamentObject = CreatePanel("TournamentHub", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            tournamentObject = CreatePanel("TournamentHub", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1315,7 +1311,7 @@ namespace UF.Presentation
 
         private void BuildResult()
         {
-            resultObject = CreatePanel("Result", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            resultObject = CreatePanel("Result", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1343,7 +1339,7 @@ namespace UF.Presentation
 
         private void BuildControls()
         {
-            controlsObject = CreatePanel("Controls", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            controlsObject = CreatePanel("Controls", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1383,7 +1379,7 @@ namespace UF.Presentation
 
         private void BuildSettings()
         {
-            settingsObject = CreatePanel("Settings", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            settingsObject = CreatePanel("Settings", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 
@@ -1453,7 +1449,7 @@ namespace UF.Presentation
 
         private void BuildSquad()
         {
-            squadObject = CreatePanel("Squad", root, new Color(0.008f, 0.016f, 0.035f, 0.97f),
+            squadObject = CreatePanel("Squad", root, new Color(0.02f, 0.05f, 0.12f, 0.98f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero).gameObject;
 

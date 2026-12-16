@@ -26,6 +26,8 @@ namespace UF.Editor
         [MenuItem("UF/Setup Project")]
         public static void Run()
         {
+            RuntimeMaterialBaker.Bake();
+
             if (GraphicsSettings.renderPipelineAsset != null)
             {
                 return;

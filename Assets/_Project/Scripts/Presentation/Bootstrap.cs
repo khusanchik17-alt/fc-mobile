@@ -63,6 +63,8 @@ namespace UF.Presentation
 
         private void Awake()
         {
+            StartupDiagnostics.Install();
+
             Application.targetFrameRate = 60;
             GraphicsQuality.Apply(settings);
 
@@ -76,6 +78,7 @@ namespace UF.Presentation
             CreateAudio();
             CreateFrontEnd();
             ShowMainMenu();
+            StartupDiagnostics.MarkStarted();
         }
 
         private void Update()
@@ -1254,6 +1257,8 @@ namespace UF.Presentation
             matchCamera = cameraObject.AddComponent<MatchCamera>();
             cameraObject.AddComponent<AudioListener>();
 
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.05f, 0.13f, 0.26f);
             camera.transform.position = new Vector3(0f, 23.5f, -45f);
             camera.transform.LookAt(new Vector3(0f, 0.7f, 0f));
         }

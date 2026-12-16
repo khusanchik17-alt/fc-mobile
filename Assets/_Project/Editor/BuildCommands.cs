@@ -40,9 +40,9 @@ namespace UF.Editor
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Low);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[]
             {
-                GraphicsDeviceType.Vulkan,
                 GraphicsDeviceType.OpenGLES3
             });
+            PlayerSettings.mobileMTRendering = false;
 
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string outputDirectory = Path.Combine(projectRoot, BuildDirectory);

@@ -47,7 +47,10 @@ namespace UF.Rendering
         private MaterialLibrary()
         {
             RingMaterial = LoadOrCreate("Materials/SelectionRing", "Universal Render Pipeline/Unlit", false);
-            RingMaterial.enableInstancing = false;
+            if (RingMaterial != null)
+            {
+                RingMaterial.enableInstancing = false;
+            }
             BallMaterial = LoadOrCreate("Materials/Ball", "Universal Render Pipeline/Lit", true);
             LineMaterial = LoadOrCreate("Materials/PitchLines", "Universal Render Pipeline/Unlit", false);
             GoalMaterial = LoadOrCreate("Materials/Goal", "Universal Render Pipeline/Lit", true);
@@ -132,7 +135,12 @@ namespace UF.Rendering
 
         public Material CreateLit(Color color, float smoothness, Shader shader = null)
         {
-            Shader lit = shader ?? (StandMaterial != null ? StandMaterial.shader : Shader.Find("Universal Render Pipeline/Lit"));
+            Shader lit = ResolveShader(shader, "Universal Render Pipeline/Lit", "Sprites/Default");
+            if (lit == null)
+            {
+                return null;
+            }
+
             Material material = new Material(lit);
             material.SetColor("_BaseColor", color);
             material.SetFloat("_Smoothness", smoothness);
@@ -142,7 +150,12 @@ namespace UF.Rendering
 
         public Material CreateUnlit(Color color)
         {
-            Shader shader = LineMaterial != null ? LineMaterial.shader : Shader.Find("Universal Render Pipeline/Unlit");
+            Shader shader = ResolveShader(LineMaterial != null ? LineMaterial.shader : null, "Universal Render Pipeline/Unlit", "Sprites/Default");
+            if (shader == null)
+            {
+                return null;
+            }
+
             Material material = new Material(shader);
             material.SetColor("_BaseColor", color);
             return material;
@@ -150,7 +163,13 @@ namespace UF.Rendering
 
         public Material CreatePitchMaterial(Texture2D texture)
         {
-            Material material = new Material(StandMaterial != null ? StandMaterial.shader : Shader.Find("Universal Render Pipeline/Lit"));
+            Shader shader = ResolveShader(StandMaterial != null ? StandMaterial.shader : null, "Universal Render Pipeline/Lit", "Sprites/Default");
+            if (shader == null)
+            {
+                return null;
+            }
+
+            Material material = new Material(shader);
             material.SetTexture("_BaseMap", texture);
             material.SetColor("_BaseColor", Color.white);
             material.SetFloat("_Smoothness", 0.08f);
@@ -179,14 +198,50 @@ namespace UF.Rendering
                 return material;
             }
 
-            Shader shader = Shader.Find(shaderName);
+            Shader shader = ResolveShader(null, shaderName, "Universal Render Pipeline/Lit");
             if (shader == null)
             {
-                Debug.LogWarning("Shader not found: " + shaderName + ". Falling back to URP Lit.");
-                shader = Shader.Find("Universal Render Pipeline/Lit");
+                shader = Shader.Find("Sprites/Default");
+            }
+
+            if (shader == null)
+            {
+                Debug.LogError("Runtime material shader is unavailable: " + shaderName);
+                return null;
             }
 
             return new Material(shader);
+        }
+
+        private static Shader ResolveShader(Shader preferred, string shaderName, string fallbackName)
+        {
+            Shader shader = preferred;
+            if (shader == null)
+            {
+                shader = Shader.Find(shaderName);
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find(fallbackName);
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("UI/Default");
+            }
+
+            if (shader == null)
+            {
+                Debug.LogError("No usable shader for " + shaderName + ".");
+            }
+
+            return shader;
         }
     }
 }

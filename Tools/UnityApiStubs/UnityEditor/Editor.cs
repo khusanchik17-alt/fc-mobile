@@ -203,6 +203,8 @@ namespace UnityEditor
 
     public static class PlayerSettings
     {
+        public static bool mobileMTRendering { get; set; }
+
         public static void SetGraphicsAPIs(BuildTarget buildTarget, GraphicsDeviceType[] graphicsAPIs)
         {
         }
@@ -230,5 +232,15 @@ namespace UnityEditor.Build
     {
         public static readonly NamedBuildTarget Android = new NamedBuildTarget();
         public static readonly NamedBuildTarget Standalone = new NamedBuildTarget();
+    }
+}
+
+namespace UnityEditor
+{
+    public static class EditorUtility
+    {
+        public static void SetDirty(UnityEngine.Object target)
+        {
+        }
     }
 }
