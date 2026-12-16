@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine.Events;
 
 namespace UnityEngine.UI
 {
@@ -145,9 +146,6 @@ namespace UnityEngine.UI
             }
         }
     }
-
-    public delegate void UnityAction();
-    public delegate void UnityAction<T>(T argument);
 
     public class CanvasScaler : MonoBehaviour
     {
