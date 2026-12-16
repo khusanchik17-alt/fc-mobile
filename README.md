@@ -371,7 +371,20 @@ Yoki brauzerda: **Actions → Android APK → Run workflow → Run workflow**. B
 - Har push’da avtomatik build kerak bo‘lsa, repo **Variables** bo‘limiga `APK_ON_PUSH=true` qo‘shing. Aks holda workflow faqat qo‘lda va `v*` tag’larida ishlaydi (har push’da litsenziya xatosi chiqmasligi uchun).
 - `version_code` maydoni APK’ning `versionCode` qiymatini belgilaydi.
 
-**Ko‘p uchraydigan xato:** `Unity rejected the account credentials, or wants a second factor` — Unity ID paroli noto‘g‘ri, 2FA yoqilgan, social login ishlatilgan yoki yangi qurilma tasdiqlanmagan. Yuqoridagi 1–4-qadamlarni bajaring, secret’larni yangilang va workflow’ni qayta ishga tushiring. Run summary’da aniq ko‘rsatma chiqadi. Bu xatolik loyiha kodi bilan tuzatilmaydi.
+**Ko‘p uchraydigan xato:** `Unity rejected the account credentials, or wants a second factor`, log’da esa `Failed getting authentication token. Unauthorized: {"message": "Invalid Credential", "code": "143.002"}` (HTTP 401). Bu Unity ID paroli noto‘g‘ri, 2FA yoqilgan, Google/Apple social login ishlatilgan, yangi qurilma tasdiqlanmagan yoki secret qiymatiga ortiqcha bo‘shliq / yangi satir qo‘shilib qolgan degani. Tekshirish tartibi:
+
+1. Brauzerda (inkognito oynada) `https://id.unity.com` ga aynan shu email va parol bilan kiring. Kirilmasa — parol xato yoki hisob social login.
+2. **Security → Two-factor authentication** o‘chiq ekanini va email tasdiqlanganini tekshiring.
+3. Secret’larni qayta yozing. `gh` bilan yozayotganda oxiriga `\n` qo‘shilib qolmasligi uchun:
+   ```bash
+   printf '%s' 'PAROL' | gh secret set UNITY_PASSWORD
+   printf '%s' 'email@example.com' | gh secret set UNITY_EMAIL
+   ```
+4. Workflow’ni qayta ishga tushiring. Run summary’da aniq ko‘rsatma va secret uzunliklari chiqadi.
+
+Bu xatolik loyiha kodi yoki GitHub ruxsatlari bilan tuzatilmaydi — faqat Unity hisobi / secret’lar to‘g‘rilanishi kerak.
+
+> Tayyor workflow shabloni `Tools/workflow-templates/android-apk.yml` faylida ham bor (GitHub App tokenida `workflows` yozish huquqi bo‘lmagani uchun u yerga nusxa qilingan). Uni `.github/workflows/android-apk.yml` ga ko‘chirib qo‘yish mumkin.
 
 ### 4. Qurilmaga o‘rnatish
 
