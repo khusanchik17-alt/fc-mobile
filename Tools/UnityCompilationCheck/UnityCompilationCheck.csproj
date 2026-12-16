@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>UnityCompilationCheck</AssemblyName>
+    <RootNamespace>UF</RootNamespace>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityApiStubs/UnityApiStubs.csproj" />
+    <Compile Include="../../Assets/**/*.cs" Exclude="../../Assets/Tests/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!129 &1
+PlayerSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 26
+  companyName: Arena Studios
+  productName: Ultimate Football
+  m_ProductGUID: 7c1d4e2a9b3f4c6085d7e1a2b3c4d5e6
+  bundleVersion: 1.0.0
+  AndroidBundleVersionCode: 1
+  AndroidMinSdkVersion: 26
+  AndroidTargetSdkVersion: 0
+  AndroidPreferredInstallLocation: 1
+  aotOptions: 
+  apiCompatibilityLevel: 6
+  applicationIdentifier:
+    Android: com.arenastudios.ultimatefootball
+  buildNumber:
+    Android: 1
+  scriptingBackend:
+    Android: 1
+  AndroidTargetArchitectures: 2
+  AndroidBuildApkPerCPUArchitecture: 0
+  il2CppCompilerConfiguration: 1
+  stripEngineCode: 1
+  m_ActiveInputHandler: 0
+  m_MobileMTRendering: 1
+  defaultScreenOrientation: 5
+  allowedAutorotateToPortrait: 0
+  allowedAutorotateToUpsideDown: 0
+  allowedAutorotateToLandscapeLeft: 1
+  allowedAutorotateToLandscapeRight: 1
+  androidUseCustomKeystore: 0
+  AndroidKeystoreName: 
+  AndroidKeystorePass: 
+  AndroidKeyaliasName: 
+  AndroidKeyaliasPass: 
+  usePlayerLog: 1
+  m_SplashScreenBackgroundColor: {r: 0.043, g: 0.078, b: 0.125, a: 1}

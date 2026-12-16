@@ -1,0 +1,44 @@
+# Keep text files consistent across Windows, macOS and Linux.
+* text=auto eol=lf
+
+*.cs        text eol=lf
+*.shader    text eol=lf
+*.hlsl      text eol=lf
+*.cginc     text eol=lf
+*.asmdef    text eol=lf
+*.json      text eol=lf
+*.md        text eol=lf
+*.sh        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.meta      text eol=lf
+*.unity     text eol=lf
+*.asset     text eol=lf
+*.prefab    text eol=lf
+*.mat       text eol=lf
+
+# Windows scripts must keep CRLF endings.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+
+# Binary assets must never be normalised.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.tga       binary
+*.psd       binary
+*.fbx       binary
+*.obj       binary
+*.dae       binary
+*.dll       binary
+*.so        binary
+*.aar       binary
+*.jar       binary
+*.keystore  binary
+
+# Unity YAML intentionally stores empty fields with a trailing space.
+*.meta      whitespace=-trailing-space
+*.unity     whitespace=-trailing-space
+*.asset     whitespace=-trailing-space
+*.prefab    whitespace=-trailing-space
+*.mat       whitespace=-trailing-space

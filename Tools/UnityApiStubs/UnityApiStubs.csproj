@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>UnityApiStubs</AssemblyName>
+    <RootNamespace>UnityEngine</RootNamespace>
+    <Nullable>disable</Nullable>
+    <WarningLevel>1</WarningLevel>
+    <NoWarn>CS0660;CS0661;CS0067;CS0414;CS0169;CS0649;CS8632</NoWarn>
+  </PropertyGroup>
+</Project>

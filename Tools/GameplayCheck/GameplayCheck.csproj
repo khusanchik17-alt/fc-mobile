@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>GameplayCheck</AssemblyName>
+    <RootNamespace>UF.Tools</RootNamespace>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <WarningLevel>1</WarningLevel>
+    <NoWarn>CS0660;CS0661;CS0067;CS0414;CS0169;CS0649;CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityApiStubs/UnityApiStubs.csproj" />
+    <Compile Include="../../Assets/_Project/Scripts/Core/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Data/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/AI/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Match/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Simulation/**/*.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Rendering/**/*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>

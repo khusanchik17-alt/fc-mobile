@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gameplay-check:
+    name: Semantic + headless gameplay check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Make helper scripts executable
+        run: chmod +x run.sh Tools/run-unity-compilation-check.sh
+
+      - name: Run project checks
+        run: ./run.sh check
