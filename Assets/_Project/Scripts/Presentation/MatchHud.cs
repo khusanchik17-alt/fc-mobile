@@ -40,6 +40,7 @@ namespace UF.Presentation
         private CanvasGroup noticeGroup;
         private Text noticeText;
         private float noticeTimer;
+        private float statsTimer;
 
         private GameObject goalObject;
         private Text goalText;
@@ -94,6 +95,7 @@ namespace UF.Presentation
             pauseObject.SetActive(false);
             goalObject.SetActive(false);
             noticeObject.SetActive(false);
+            statsTimer = 0f;
             OnScoreChanged(engine.Score[0], engine.Score[1]);
         }
 
@@ -137,7 +139,13 @@ namespace UF.Presentation
             }
 
             UpdateRadar();
-            UpdateStats();
+
+            statsTimer -= Time.deltaTime;
+            if (statsTimer <= 0f)
+            {
+                statsTimer = 0.25f;
+                UpdateStats();
+            }
 
             if (noticeObject.activeSelf)
             {

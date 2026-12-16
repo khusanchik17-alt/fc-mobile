@@ -41,7 +41,8 @@ namespace UF.Presentation
 
             float followX = Mathf.Clamp(ballPosition.x * 0.62f, -30f, 30f);
             float followZ = Mathf.Clamp(ballPosition.z * 0.14f, -4f, 4f);
-            Vector3 targetPosition = new Vector3(followX, 23.5f + Mathf.Abs(ballPosition.x) * 0.05f, -45f + followZ);
+            float heightScale = Mathf.Clamp(engine.Config != null ? engine.Config.Settings.cameraHeight : 1f, 0.75f, 1.5f);
+            Vector3 targetPosition = new Vector3(followX, (23.5f + Mathf.Abs(ballPosition.x) * 0.05f) * heightScale, -45f + followZ);
 
             transform.position = Vector3.SmoothDamp(transform.position, targetPosition, ref positionVelocity, 0.65f);
 
