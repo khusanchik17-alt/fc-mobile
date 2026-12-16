@@ -1,16 +1,16 @@
-# 🔴 FALSE
+# 🟢 TRUE
 
-**FALSE** — Unity login HTTP kodi: `401`
+**TRUE** — Unity login HTTP kodi: `200`
 
-![Unity login: false](https://img.shields.io/badge/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkhusanchik17-alt%2Ffc-mobile%2Farena%2Fce2597c2-fc-mobile%2FTools%2Funity-login-status.json)
+![Unity login: true](https://img.shields.io/badge/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkhusanchik17-alt%2Ffc-mobile%2Farena%2Fce2597c2-fc-mobile%2FTools%2Funity-login-status.json)
 
 | Maydon | Qiymat |
 | --- | --- |
-| Natija | `false` |
-| HTTP kodi | `401` |
-| Xabar | Unity bu email+parolni rad etdi (401). Secret'lardagi qiymatlar noto'g'ri yoki hisob social login/2FA. |
-| Tekshirilgan vaqt (UTC) | `2026-12-16T18:56:23Z` |
-| Run | [Actions'da ochish](https://github.com/khusanchik17-alt/fc-mobile/actions/runs/49878036043) |
+| Natija | `true` |
+| HTTP kodi | `200` |
+| Xabar | Unity email + parol to'g'ri qabul qilindi (HTTP 200) |
+| Tekshirilgan vaqt (UTC) | `2026-12-16T19:48:12Z` |
+| Run | [Actions'da ochish](https://github.com/khusanchik17-alt/fc-mobile/actions/runs/49888902367) |
 
 ---
 
