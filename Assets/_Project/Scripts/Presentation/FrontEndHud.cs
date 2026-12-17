@@ -120,6 +120,8 @@ namespace UF.Presentation
         private Text teamSelectDifficulty;
         private Text teamSelectSubtitle;
         private Text teamSelectHint;
+        private Button teamSelectOpponentPreviousButton;
+        private Button teamSelectOpponentNextButton;
         private bool teamSelectIncludeOpponent = true;
         private bool teamSelectOneVsOne;
 
@@ -159,6 +161,11 @@ namespace UF.Presentation
         public event Action LobbyReadyToggled;
         public event Action LobbyStartRequested;
         public event Action LobbyLeaveRequested;
+        public event Action<int> TeamSelectUserChanged;
+        public event Action<int> TeamSelectOpponentChanged;
+        public event Action<int> TeamSelectDifficultyChanged;
+        public event Action TeamSelectConfirmed;
+        public event Action TeamSelectCancelled;
 
         public GameObject MainMenuObject => mainMenuObject;
         public GameObject PlayMenuObject => playMenuObject;
@@ -338,6 +345,8 @@ namespace UF.Presentation
             teamSelectOpponentValue.gameObject.SetActive(includeOpponent);
             teamSelectOpponentDetail.gameObject.SetActive(includeOpponent);
             teamSelectOpponentLabel.gameObject.SetActive(includeOpponent);
+            if (teamSelectOpponentPreviousButton != null) teamSelectOpponentPreviousButton.gameObject.SetActive(includeOpponent);
+            if (teamSelectOpponentNextButton != null) teamSelectOpponentNextButton.gameObject.SetActive(includeOpponent);
             teamSelectOpponentLabel.text = oneVsOne ? "AI OPPONENT" : "OPPONENT";
             teamSelectSubtitle.text = oneVsOne
                 ? "1 VS AI - TEAM SELECT"
@@ -523,6 +532,18 @@ namespace UF.Presentation
                 return;
             }
 
+            SelectMainMenuItem(menuIndex);
+        }
+
+        private void SelectMainMenuItem(int index)
+        {
+            if (index < 0 || index >= menuLabels.Length)
+            {
+                return;
+            }
+
+            menuIndex = index;
+            RefreshMenu();
             inputLock = 0.2f;
             switch (menuIndex)
             {
@@ -575,6 +596,19 @@ namespace UF.Presentation
                 return;
             }
 
+            inputLock = 0.2f;
+            ConfirmPlaySelection();
+        }
+
+        private void SelectPlayMenuItem(int index)
+        {
+            if (index < 0 || index >= playLabels.Length)
+            {
+                return;
+            }
+
+            playIndex = index;
+            RefreshPlayMenu();
             inputLock = 0.2f;
             ConfirmPlaySelection();
         }
@@ -1133,6 +1167,10 @@ namespace UF.Presentation
                     SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -300f - i * 62f), new Vector2(520f, 44f));
                 menuTexts[i].text = menuLabels[i];
+                int menuItemIndex = i;
+                Button menuButton = menuTexts[i].gameObject.AddComponent<Button>();
+                menuButton.targetGraphic = menuTexts[i];
+                menuButton.onClick.AddListener(delegate { SelectMainMenuItem(menuItemIndex); });
             }
 
             mainMenuCareerSummary = CreateText("CareerSummary", mainMenuObject.transform, 18, TextAnchor.MiddleCenter,
@@ -1176,6 +1214,10 @@ namespace UF.Presentation
                     SoftText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -320f - i * 62f), new Vector2(520f, 44f));
                 playTexts[i].text = playLabels[i];
+                int playItemIndex = i;
+                Button playButton = playTexts[i].gameObject.AddComponent<Button>();
+                playButton.targetGraphic = playTexts[i];
+                playButton.onClick.AddListener(delegate { SelectPlayMenuItem(playItemIndex); });
             }
 
             Text hint = CreateText("PlayHint", playMenuObject.transform, 17, TextAnchor.MiddleCenter,
@@ -1537,7 +1579,26 @@ namespace UF.Presentation
             Text hint2 = CreateText("TeamSelectHint2", teamSelectObject.transform, 17, TextAnchor.MiddleCenter,
                 new Color(0.55f, 0.65f, 0.8f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 56f), new Vector2(900f, 28f));
-            hint2.text = "Tip: pick a rival with a different rating for a closer match";
+            hint2.text = "Touch the buttons below, then tap KICK OFF";
+
+            CreateSettingButton("TeamPrevious", teamSelectObject.transform, new Vector2(260f, -660f), new Vector2(190f, 58f),
+                "TEAM <", delegate { TeamSelectUserChanged?.Invoke(-1); });
+            CreateSettingButton("TeamNext", teamSelectObject.transform, new Vector2(465f, -660f), new Vector2(190f, 58f),
+                "TEAM >", delegate { TeamSelectUserChanged?.Invoke(1); });
+            teamSelectOpponentPreviousButton = CreateSettingButton("OpponentPrevious", teamSelectObject.transform,
+                new Vector2(680f, -660f), new Vector2(190f, 58f), "RIVAL <",
+                delegate { TeamSelectOpponentChanged?.Invoke(-1); });
+            teamSelectOpponentNextButton = CreateSettingButton("OpponentNext", teamSelectObject.transform,
+                new Vector2(885f, -660f), new Vector2(190f, 58f), "RIVAL >",
+                delegate { TeamSelectOpponentChanged?.Invoke(1); });
+            CreateSettingButton("DifficultyPrevious", teamSelectObject.transform, new Vector2(1100f, -660f), new Vector2(190f, 58f),
+                "LEVEL <", delegate { TeamSelectDifficultyChanged?.Invoke(-1); });
+            CreateSettingButton("DifficultyNext", teamSelectObject.transform, new Vector2(1305f, -660f), new Vector2(190f, 58f),
+                "LEVEL >", delegate { TeamSelectDifficultyChanged?.Invoke(1); });
+            CreateSettingButton("TeamSelectBack", teamSelectObject.transform, new Vector2(610f, -745f), new Vector2(250f, 68f),
+                "BACK", delegate { TeamSelectCancelled?.Invoke(); });
+            CreateSettingButton("TeamSelectConfirm", teamSelectObject.transform, new Vector2(880f, -745f), new Vector2(430f, 68f),
+                "KICK OFF - 3D MATCH", delegate { TeamSelectConfirmed?.Invoke(); });
         }
 
         private void BuildLobby()

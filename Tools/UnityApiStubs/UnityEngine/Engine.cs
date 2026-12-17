@@ -349,6 +349,7 @@ namespace UnityEngine
 
     public class Camera : Behaviour
     {
+        public bool orthographic { get; set; }
         public float fieldOfView { get; set; }
         public float nearClipPlane { get; set; }
         public float farClipPlane { get; set; }

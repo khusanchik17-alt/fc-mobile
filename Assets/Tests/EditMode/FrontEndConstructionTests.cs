@@ -105,6 +105,7 @@ namespace UF.Tests
                 Assert.IsNotNull(frontEnd.GetMenuItem(i));
                 Assert.IsNotNull(frontEnd.GetMenuItem(i).font);
                 Assert.IsFalse(string.IsNullOrEmpty(frontEnd.GetMenuItem(i).text));
+                Assert.IsNotNull(frontEnd.GetMenuItem(i).GetComponent<Button>(), labels[i] + " must be touchable");
             }
         }
 
@@ -121,6 +122,27 @@ namespace UF.Tests
             CollectionAssert.Contains(labels, "TOURNAMENT");
             CollectionAssert.Contains(labels, "ONLINE");
             Assert.AreEqual(6, labels.Length);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                Assert.IsNotNull(frontEnd.GetPlayItem(i).GetComponent<Button>(), labels[i] + " must be touchable");
+            }
+        }
+
+        [Test]
+        public void TouchingPlayAndOneVsAiRaisesItsOwnEvent()
+        {
+            int playSelected = 0;
+            int oneVsAiSelected = 0;
+            frontEnd.PlaySelected += delegate { playSelected++; };
+            frontEnd.OneVsOneSelected += delegate { oneVsAiSelected++; };
+
+            frontEnd.ShowMainMenu("career", "tournament");
+            frontEnd.GetMenuItem(0).GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(1, playSelected);
+
+            frontEnd.ShowPlayMenu();
+            frontEnd.GetPlayItem(1).GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(1, oneVsAiSelected);
         }
 
         [Test]

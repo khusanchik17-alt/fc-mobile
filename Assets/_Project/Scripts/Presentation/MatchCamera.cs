@@ -57,6 +57,9 @@ namespace UF.Presentation
                 view = gameObject.AddComponent<Camera>();
             }
 
+            // Force a perspective projection on mobile. This keeps the stadium, players and ball
+            // visibly three-dimensional even if a device restores unusual camera defaults.
+            view.orthographic = false;
             view.fieldOfView = DefaultFieldOfView;
             view.nearClipPlane = 0.3f;
             ApplyQuality(engine != null && engine.Config != null && engine.Config.Settings != null

@@ -38,6 +38,8 @@ namespace UnityEngine.UI
     {
         public bool interactable { get; set; } = true;
 
+        public Graphic targetGraphic { get; set; }
+
         public ButtonClickedEvent onClick { get; } = new ButtonClickedEvent();
 
         public sealed class ButtonClickedEvent

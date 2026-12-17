@@ -386,6 +386,56 @@ namespace UF.Presentation
                 settings.oneVsOneDifficulty);
         }
 
+        private void ChangeUserTeam(int direction)
+        {
+            userTeamIndex = (userTeamIndex + direction + TeamCatalog.Count) % TeamCatalog.Count;
+            if (selectOpponent && opponentTeamIndex == userTeamIndex)
+            {
+                opponentTeamIndex = (opponentTeamIndex + 1) % TeamCatalog.Count;
+            }
+
+            RefreshTeamSelection();
+        }
+
+        private void ChangeOpponentTeam(int direction)
+        {
+            if (!selectOpponent)
+            {
+                return;
+            }
+
+            opponentTeamIndex = (opponentTeamIndex + direction + TeamCatalog.Count) % TeamCatalog.Count;
+            if (opponentTeamIndex == userTeamIndex)
+            {
+                opponentTeamIndex = (opponentTeamIndex + direction + TeamCatalog.Count) % TeamCatalog.Count;
+            }
+
+            RefreshTeamSelection();
+        }
+
+        private void ChangeTeamSelectDifficulty(int direction)
+        {
+            if (pendingMode == GameMode.OneVsOne)
+            {
+                settings.oneVsOneDifficulty = (OneVsOneDifficulty)(((int)settings.oneVsOneDifficulty + direction + 3) % 3);
+            }
+            else
+            {
+                settings.difficulty = (Difficulty)(((int)settings.difficulty + direction + 5) % 5);
+            }
+
+            RefreshTeamSelection();
+        }
+
+        private void RefreshTeamSelection()
+        {
+            frontEnd.UpdateTeamSelect(
+                TeamCatalog.Get(userTeamIndex),
+                TeamCatalog.Get(selectOpponent ? opponentTeamIndex : userTeamIndex),
+                settings.difficulty,
+                settings.oneVsOneDifficulty);
+        }
+
         private void HandleTeamSelect()
         {
             bool changed = false;
@@ -1308,6 +1358,11 @@ namespace UF.Presentation
             frontEnd.LobbyReadyToggled += OnLobbyReadyToggled;
             frontEnd.LobbyStartRequested += OnLobbyStartRequested;
             frontEnd.LobbyLeaveRequested += OnLobbyLeaveRequested;
+            frontEnd.TeamSelectUserChanged += ChangeUserTeam;
+            frontEnd.TeamSelectOpponentChanged += ChangeOpponentTeam;
+            frontEnd.TeamSelectDifficultyChanged += ChangeTeamSelectDifficulty;
+            frontEnd.TeamSelectConfirmed += ConfirmTeamSelection;
+            frontEnd.TeamSelectCancelled += ShowMainMenu;
         }
 
         private void DestroyMatchObjects()
